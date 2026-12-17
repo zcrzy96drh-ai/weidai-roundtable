@@ -11,7 +11,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           # 与本机实测环境一致（requirements.txt 全量锁版，按此解释器生成）
           python-version: "3.13"
