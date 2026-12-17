@@ -1,0 +1,34 @@
+# P2-10：Dependabot 依赖漏洞监控（2026-11-13 安全审查）
+# 扫描 pip（requirements.txt）与 GitHub Actions 依赖，每周自动检查，
+# 打开安全相关的依赖更新 PR（需人工 review 合并）。
+version: 2
+updates:
+  # Python 依赖（requirements.txt / pyproject.toml）
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "security"
+    commit-message:
+      prefix: "chore(deps): "
+    reviewers:
+      - "crzy96drh-ai"
+
+  # GitHub Actions（CI/CD 依赖）
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+    open-pull-requests-limit: 3
+    labels:
+      - "dependencies"
+      - "ci"
+    commit-message:
+      prefix: "chore(ci): "

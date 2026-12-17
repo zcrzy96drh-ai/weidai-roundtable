@@ -1,0 +1,1676 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>weidai-roundtable</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234B6270'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23FCFCFB'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/web/common.css">
+<style>
+/* ══════════════════════════════════════════
+   PAGE TOKENS — 核心色板见 common.css（审计#42）
+   ══════════════════════════════════════════ */
+:root {
+  --accent-hover: #4338CA;
+  --radius-lg: 12px;
+  --radius-bubble: 14px;
+  --font-body: -apple-system, "SF Pro SC", "PingFang SC", "Segoe UI", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* ── 兼容别名：内联样式与 JS 引用的旧变量名，禁止删除 ── */
+  --bg-tertiary: var(--surface);
+  --bg-hover: #F0F1F4;
+  --border: var(--line);
+  --border-subtle: var(--line);
+  --text-primary: var(--ink);
+  --text-muted: var(--ink-3);
+  --txt3: var(--ink-3);
+}
+
+/* ══════════════════════════════════════════
+   BASE
+   ══════════════════════════════════════════ */
+html, body { height: 100%; }
+body {
+  font-family: var(--font-body);
+  background: var(--bg);
+  color: var(--ink);
+  font-size:var(--fs-4);
+  line-height: 1.5;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ══════════════════════════════════════════
+   LAYOUT
+   ══════════════════════════════════════════ */
+.app-layout {
+  display: grid;
+  grid-template-columns: 260px 1fr 300px;
+  grid-template-rows: 50px 1fr auto;
+  grid-template-areas:
+    "topbar topbar topbar"
+    "sidebar chat rightpanel"
+    "sidebar input rightpanel";
+  height: 100vh;
+}
+/* 2026-09-27 第五轮复审：顶部横幅是 fixed 覆盖层，此前直接压住顶栏上半部
+   （模式切换按钮点不动）——横幅显示时给布局加等高补偿 */
+body.has-banner .app-layout {
+  height: calc(100vh - var(--banner-h, 0px));
+  margin-top: var(--banner-h, 0px);
+}
+.app-layout.panel-collapsed { grid-template-columns: 260px 1fr 0px; }
+.app-layout.sidebar-collapsed { grid-template-columns: 0px 1fr 300px; }
+.app-layout.sidebar-collapsed.panel-collapsed { grid-template-columns: 0px 1fr 0px; }
+/* 审计#2：折叠时列宽为 0，inner 的 min-width 会撑出横向溢出——折叠态取消 min-width 并隐藏面板 */
+.app-layout.panel-collapsed .right-panel { visibility: hidden; }
+.app-layout.panel-collapsed .right-panel-inner { min-width: 0; }
+.app-layout.sidebar-collapsed .sidebar { visibility: hidden; }
+
+/* ══════════════════════════════════════════
+   TOP BAR — 纤细 50px
+   ══════════════════════════════════════════ */
+.topbar {
+  grid-area: topbar;
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  gap: 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  z-index: 10;
+}
+.topbar-logo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  font-size:var(--fs-4);
+  white-space: nowrap;
+}
+/* V9：此前顶栏 50px 里混着 26/28/29/30/30/22 六种控件高度，1-4px 的差异
+   不产生秩序、只产生「没对齐」的模糊不适。统一到 --ctrl-h。 */
+.topbar-logo .logo-icon {
+  width: var(--ctrl-h); height: var(--ctrl-h);
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  border: 1px solid var(--line);
+  display: flex; align-items: center; justify-content: center;
+  font-size:var(--fs-3);
+}
+.topbar-sep { width: 1px; height: 22px; background: var(--line); }
+.topbar select {
+  height: 30px;
+  padding: 0 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-size:var(--fs-2);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-family: var(--font-body);
+  transition: border-color .13s ease, box-shadow .13s ease;
+}
+.topbar select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.topbar-center { flex: 1; display: flex; justify-content: center; }
+.topbar-actions { display: flex; gap: 8px; align-items: center; }
+/* 模式切换 — 分段控件 */
+.mode-switch-big {
+  display: flex; align-items: center;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 2px;
+  cursor: pointer; user-select: none;
+  transition: border-color .13s ease;
+}
+.mode-switch-big:hover { border-color: #D2D5DB; }
+.mode-opt {
+  padding: 5px 18px; font-size:var(--fs-2); font-weight: 500; color: var(--ink-3);
+  border-radius: 999px;
+  transition: background .13s ease, color .13s ease;
+  white-space: nowrap;
+  background: transparent;
+  border: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+.mode-opt:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mode-opt.active {
+  background: var(--ink);
+  color: #FFFFFF;
+}
+.mode-opt:not(.active):hover { color: var(--ink); }
+.mode-divider { width: 1px; height: 18px; background: var(--line); }
+/* 功能裁剪：副本按功能清单隐藏入口 */
+body.no-dispatch .mode-opt[data-mode="dispatch"],
+body.no-knowledge a[href="/kb"],
+body.no-admin_standalone a[href="/admin"] { display: none !important; }
+.topbar-link {
+  color: var(--accent);
+  text-decoration: none;
+  font-size:var(--fs-2);
+  padding: 5px 10px;
+  border-radius: var(--radius-sm);
+  transition: background .13s ease;
+}
+.topbar-link:hover { background: var(--accent-soft); }
+.panel-toggle {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+  cursor: pointer;
+  width: 30px; height: 30px;
+  border-radius: var(--radius-sm);
+  font-size:var(--fs-2);
+  transition: all .13s ease;
+}
+.panel-toggle:hover { color: var(--ink); border-color: #C9CDD4; }
+
+/* ══════════════════════════════════════════
+   SIDEBAR
+   ══════════════════════════════════════════ */
+.sidebar {
+  grid-area: sidebar;
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.sidebar-header { padding: 12px; border-bottom: 1px solid var(--line); }
+.btn-primary {
+  width: 100%;
+  height: 34px;
+  padding: 0 12px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--ink);
+  color: #FFFFFF;
+  font-size:var(--fs-3);
+  font-weight: 500;
+  cursor: pointer;
+  font-family: var(--font-body);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: background .13s ease;
+}
+.btn-primary:hover { background: #2A2E36; }
+.sidebar-label {
+  font-size:var(--fs-2);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+  color: var(--ink-3);
+  padding: 12px 12px 6px;
+}
+.session-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 8px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.session-list:empty::after {
+  content: '暂无会话';
+  display: block;
+  text-align: center;
+  color: var(--ink-3);
+  font-size:var(--fs-2);
+  padding: 20px 0;
+}
+.session-item {
+  display: flex;
+  align-items: center;
+  /* 行内最多同时挂 3 个动作按钮（置顶/分支/删除），间隙与尺寸都收窄过：
+     它们用 opacity 隐藏但仍占位，8px+22px 的规格在窄窗口会把会话名挤成一个字 */
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  font-size:var(--fs-3);
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: background .13s ease;
+  position: relative;
+}
+.session-item:hover { background: var(--bg); }
+.session-item.active {
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.session-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.session-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.session-dot.running { background: var(--ok); animation: pulse-dot 1.5s ease infinite; }
+.session-dot.idle { background: #C6CAD1; }
+.session-name {
+  flex: 1;
+  font-weight: 500;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.session-badge {
+  /* V22：与 .badge 规格对齐（原缺 font-weight） */
+  padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+.session-badge.run { background: var(--ok-soft); color: var(--ok); }
+.session-badge.idle { background: var(--bg); color: var(--ink-3); border: 1px solid var(--line); }
+.session-del {
+  width: 20px; height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  font-size:var(--fs-4);
+  color: var(--ink-3);
+  cursor: pointer;
+  flex-shrink: 0;
+  opacity: 0;
+  transition: opacity .13s ease, background .13s ease;
+  border: none;
+  background: none;
+}
+.session-item:hover .session-del { opacity: 1; }
+.session-del:hover { background: var(--err-soft); color: var(--err); }
+/* 第十轮 UX 修复（丙-2）：键盘 Tab 能聚焦到这些默认隐藏的按钮——聚焦时必须露出来 */
+.session-item:focus-within .session-del,
+.session-item:focus-within .session-pin { opacity: 1; }
+
+/* ── N10：搜索 / 置顶 / 重命名 ── */
+/* 上边距不能为 0：.sidebar-header 有 border-bottom，搜索框会紧贴那条线；
+   12px 与侧栏其余部分（header / sidebar-label）同一节奏 */
+.session-search-wrap { padding: 12px 12px 0; }
+.session-search {
+  width: 100%; box-sizing: border-box;
+  padding: 6px 10px;
+  font-size:var(--fs-2); font-family: var(--font-body);
+  color: var(--ink); background: var(--bg);
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+}
+.session-search:focus { outline: none; border-color: var(--accent); }
+.session-search::placeholder { color: var(--ink-3); }
+.session-pin {
+  width: 20px; height: 20px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 6px; font-size:var(--fs-2);
+  color: var(--ink-3); cursor: pointer; flex-shrink: 0;
+  opacity: 0; transition: opacity .13s ease, background .13s ease;
+  border: none; background: none;
+}
+.session-item:hover .session-pin { opacity: 1; }
+.session-pin:hover { background: var(--accent-soft); color: var(--accent); }
+.session-item.pinned .session-pin { opacity: 1; }
+.session-item.pinned .session-name { font-weight: 600; }
+.session-rename-input {
+  flex: 1; min-width: 0;
+  font-family: var(--font-body); font-size:var(--fs-3);
+  padding: 2px 6px; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--accent); border-radius: 4px;
+}
+.session-empty {
+  padding: 10px 12px; font-size:var(--fs-2); color: var(--ink-3); text-align: center;
+}
+
+/* N19：模型健康前置提示 —— 连续失败的成员标灰 + 角标 */
+.model-row.unhealthy { opacity: .55; }
+.model-row.unhealthy .m-name { text-decoration: line-through; text-decoration-color: var(--warn); }
+.model-row .m-warn { flex-shrink: 0; font-size:var(--fs-2); cursor: help; }
+.sidebar-footer {
+  padding: 10px 12px;
+  border-top: 1px solid var(--line);
+  font-size:var(--fs-2);
+  color: var(--ink-3);
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.copyright {
+  color: var(--ink-3);
+  text-decoration: none;
+  font-size:var(--fs-2);
+  letter-spacing: .02em;
+  white-space: nowrap;
+  transition: color .13s ease;
+}
+.copyright:hover { color: var(--accent); }
+
+/* ══════════════════════════════════════════
+   CHAT AREA
+   ══════════════════════════════════════════ */
+.chat-area {
+  grid-area: chat;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+.chat-header {
+  padding: 0 20px;
+  height: 44px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--surface);
+}
+/* R4：长会话名截断，不挤压运行控制按钮 */
+.chat-header > div:first-child { flex: 1; min-width: 0; display: flex; align-items: center; }
+.chat-title {
+  font-weight: 600;
+  font-size:var(--fs-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-id {
+  font-size:var(--fs-2);
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  margin-left: 8px;
+  flex-shrink: 0;
+}
+/* 审计#19：运行控制按钮移至聊天头部——输入栏发送键位置恒定，不再因按钮进出而跳动 */
+.chat-header-actions { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
+.chat-header-actions .btn-pause, .chat-header-actions .btn-stop {
+  height: 28px;
+  padding: 0 12px;
+  font-size:var(--fs-2);
+}
+
+/* 审计#14：用户上翻历史时的「跳转最新」悬浮按钮 */
+.chat-area { position: relative; }
+.jump-bottom {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 14px;
+  z-index: 5;
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--accent);
+  font-size:var(--fs-2);
+  font-weight: 500;
+  cursor: pointer;
+  font-family: var(--font-body);
+  box-shadow: var(--shadow-pop);
+  transition: all .13s ease;
+}
+.jump-bottom:hover { border-color: var(--accent); background: var(--accent-soft); }
+.messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+/* V1：中文舒适阅读宽度 30-40 字/行。三栏布局两侧固定、中间无限拉伸，
+   1920 屏约 90 字/行、2560 屏 133 字/行 —— 眼球回扫距离过长。此处给消息
+   与系统提示加宽度上限并居中，1280 屏本就在约束内、不受影响。
+   主持人总结/任务看板等宽内容不限制。 */
+.messages > .msg,
+.messages > .sys-msg { max-width: 880px; width: 100%; margin-inline: auto; }
+.messages > .msg.user-msg { margin-inline: auto; }
+.empty-state { text-align: center; padding: 72px 24px; color: var(--ink-3); }
+.empty-state .empty-icon { font-size: 52px; margin-bottom: 16px; opacity: .6; }
+.empty-state .empty-text { font-size:var(--fs-4); color: var(--ink-2); margin-bottom: 6px; font-weight: 500; }
+.empty-state .empty-sub { font-size:var(--fs-2); color: var(--ink-3); line-height: 1.6; }
+/* Message — Agent 白色卡片 + 品牌色头像圆环（颜色由 JS 内联注入） */
+.msg { display: flex; gap: 10px; animation: msg-in .2s ease; }
+.msg-avatar {
+  width: 34px; height: 34px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size:var(--fs-4);
+  flex-shrink: 0;
+  font-weight: 600;
+  /* V12：此前是 1.5px 细环描边 —— 细线对低对比品牌色（主持人 #E8A850 浅底 2.07:1、
+     豆包 #ff6b35 2.84:1、ollama 原 #FFFFFF 1.00:1）几乎不可见，头像呈现为空灰框。
+     改成色块：走「非文字 3:1」标准，比 1.5px 细线宽松得多，观感也更像品牌标识。
+     currentColor = JS 注入的品牌色。 */
+  border: none;
+  background: color-mix(in srgb, currentColor 16%, var(--surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 32%, transparent);
+}
+.msg-avatar.planner { color: var(--accent); }
+.msg-avatar.coder { color: var(--accent); }
+.msg-avatar.reviewer { color: var(--ok); }
+.msg-avatar.user, .msg-avatar.user_proxy { color: var(--ink-2); }
+.msg-avatar.moderator { color: var(--accent); }
+.msg-body { flex: 1; min-width: 0; }
+.msg-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 3px;
+}
+.msg-sender { font-weight: 600; font-size:var(--fs-2); }
+/* U10：拖拽上传遮罩 */
+.drop-veil { display: none; position: fixed; inset: 0; z-index: 90; background: color-mix(in srgb, var(--accent) 10%, transparent); align-items: center; justify-content: center; }
+.drop-veil.on { display: flex; }
+.drop-inner { border: 2px dashed var(--accent); border-radius: var(--radius-lg); padding: 32px 44px; background: var(--surface); color: var(--accent); font-weight: 600; font-size:var(--fs-4); }
+
+/* U15：快捷键表 */
+kbd { display: inline-block; padding: 1px 6px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: var(--radius-xs); background: var(--bg); font-family: var(--font-mono); font-size:var(--fs-2); }
+
+/* U2：迷你导航条 —— 长会话只有线性滚动，几十条消息后完全找不到位置 */
+.chat-area { position: relative; }
+.mini-map {
+  position: absolute; right: 3px; top: 96px; bottom: 96px;
+  width: 6px; z-index: 6;
+  display: flex; flex-direction: column; gap: 1px;
+  justify-content: center; align-items: stretch;
+  opacity: .55; transition: opacity .13s ease, width .13s ease;
+  cursor: pointer;
+}
+.mini-map:hover { opacity: 1; width: 10px; }
+.mini-map:empty { display: none; }
+.mini-map .tick { flex: 0 0 3px; border-radius: 2px; min-height: 2px; }
+.mini-map .cursor {
+  position: absolute; left: -2px; right: -2px; height: 2px;
+  background: var(--accent); border-radius: 2px; pointer-events: none;
+  transition: top .1s linear;
+}
+@media (max-width: 900px) { .mini-map { display: none; } }
+
+/* U13：任务卡消息联动 —— 跳转高亮 */
+.task-item { cursor: pointer; }
+.task-item:hover { border-color: var(--accent); }
+@keyframes msg-flash { 0%, 100% { background: transparent; } 30% { background: color-mix(in srgb, var(--accent) 16%, transparent); } }
+.msg.msg-flash { animation: msg-flash 1.4s ease 1; border-radius: var(--radius-sm); }
+
+/* U14：toast 操作按钮 */
+.toast { display: flex; align-items: center; gap: 10px; }
+.toast .toast-action {
+  margin-left: auto; flex-shrink: 0;
+  background: none; border: none; cursor: pointer;
+  color: var(--accent); font-size:var(--fs-2); font-weight: 600;
+  font-family: var(--font-body); text-decoration: underline;
+  padding: 0;
+}
+
+/* U1：早期讨论折叠分割线 */
+.fold-divider { display: flex; align-items: center; gap: 10px; margin: 6px 0; color: var(--ink-3); font-size:var(--fs-2); }
+.fold-divider::before, .fold-divider::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.fold-divider button { background: none; border: none; color: var(--accent); cursor: pointer; font-size:var(--fs-2); font-family: var(--font-body); text-decoration: underline; }
+
+/* U5：阶段状态行 —— 常驻在输入栏上方，消灭「卡住了？」焦虑 */
+.input-bar { flex-wrap: wrap; }   /* U5：让状态行能占满第一行 */
+.run-status {
+  flex: 0 0 100%;
+  margin: 0 0 2px;
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 12px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-radius: var(--radius-sm);
+  font-size:var(--fs-2);
+  min-height: 26px;
+}
+.run-status.warn { background: var(--warn-soft); color: var(--warn); }
+.run-status.err  { background: var(--err-soft);  color: var(--err); }
+.rs-icon { flex-shrink: 0; }
+.rs-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* N9/N20：引用/定向追问态提示条（与 .run-status 同款通栏，可一键取消）
+   N21/N24：知识库上下文条复用同一套外观（.kb-chip） */
+.quote-chip, .kb-chip {
+  flex: 0 0 100%;
+  margin: 0 0 2px;
+  display: flex; align-items: center; gap: 8px;
+  padding: 5px 12px;
+  background: var(--surface);
+  border-left: 2px solid var(--accent);
+  border-radius: var(--radius-sm);
+  color: var(--ink-2);
+  font-size:var(--fs-2);
+  min-height: 26px;
+}
+.quote-chip .qc-icon, .kb-chip .qc-icon { flex-shrink: 0; color: var(--accent); }
+.quote-chip .qc-text, .kb-chip .qc-text { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 引用条要显示「被引用的那句话」：允许折到两行，超出再省略（知识库条保持单行） */
+.quote-chip .qc-text {
+  white-space: normal;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  line-height: 1.45;
+}
+.quote-chip .qc-close, .kb-chip .qc-close {
+  flex-shrink: 0; border: none; background: none; cursor: pointer;
+  color: var(--ink-3); font-size:var(--fs-4); line-height: 1; padding: 0 4px; border-radius: 4px;
+}
+.quote-chip .qc-close:hover, .kb-chip .qc-close:hover { color: var(--err); background: var(--err-soft); }
+
+/* N24：知识库总结选择器（展开在输入框上方，通栏，避免绝对定位在窄屏上错位） */
+.kb-picker {
+  flex: 0 0 100%;
+  max-height: 220px; overflow-y: auto;
+  margin: 0 0 2px;
+  display: flex; flex-direction: column; gap: 2px;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+.kb-row {
+  display: flex; align-items: center; gap: 8px;
+  width: 100%; text-align: left;
+  border: none; background: none; cursor: pointer;
+  padding: 6px 8px; border-radius: 6px;
+  color: var(--ink); font-size:var(--fs-2); font-family: var(--font-body);
+}
+.kb-row:hover { background: var(--accent-soft); color: var(--accent); }
+.kb-row.kb-row-muted { color: var(--ink-3); cursor: default; font-size:var(--fs-2); }
+.kb-row.kb-row-muted:hover { background: none; color: var(--ink-3); }
+.kb-row .kb-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kb-row .kb-meta { flex-shrink: 0; font-size:var(--fs-2); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+/* 知识库管理（2026-10-03 用户需求）：多选删除/导出——行内复选框 + 底部工具条 */
+.kb-row.kb-row-manage { cursor: pointer; }
+.kb-row.kb-row-manage input.kb-check { flex-shrink: 0; accent-color: var(--accent); margin: 0; }
+.kb-row.kb-foot { border-top: 1px solid var(--line); margin-top: 2px; padding-top: 6px; cursor: default; gap: 6px; }
+.kb-row.kb-foot:hover { background: none; color: var(--ink); }
+.kb-sel-count { flex: 1; font-size:var(--fs-2); color: var(--ink-3); }
+.kb-mini {
+  border: 1px solid var(--line); background: var(--surface); color: var(--ink-2);
+  font-size:var(--fs-2); padding: 2px 8px; border-radius: 6px; cursor: pointer;
+  font-family: var(--font-body);
+}
+.kb-mini:hover { border-color: var(--accent); color: var(--accent); }
+.kb-mini.kb-danger:hover { border-color: var(--err); color: var(--err); background: var(--err-soft); }
+
+/* N23 改版：主持人「待办」消息上的导出按钮 */
+.todo-actions { margin-top: 8px; }
+.todo-export {
+  border: 1px solid var(--accent); background: var(--accent-soft);
+  color: var(--accent); cursor: pointer;
+  padding: 5px 12px; border-radius: 999px;
+  font-size:var(--fs-2); font-family: var(--font-body);
+  transition: background .13s ease;
+}
+.todo-export:hover:not(:disabled) { background: var(--accent); color: #fff; }
+.todo-export:disabled { cursor: default; }
+.todo-export.done {
+  border-color: var(--line); background: var(--surface); color: var(--ink-3);
+}
+
+/* 批次六：Skill 勾选行 + 调用徽标 */
+.skill-row { padding: 4px 0; border-bottom: 1px solid var(--line); }
+.skill-row:last-child { border-bottom: none; }
+.skill-toggle { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.skill-toggle input { width: auto; }
+.skill-name { font-size:var(--fs-2); color: var(--ink); }
+.skill-toggle input:disabled + .skill-name { color: var(--ink-3); }
+.skill-warn { font-size:var(--fs-2); cursor: help; }
+.skill-desc {
+  display: block; font-size:var(--fs-2); color: var(--ink-3);
+  margin: 1px 0 0 20px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.skill-hint { font-size:var(--fs-2); color: var(--ink-3); margin-top: 6px; line-height: 1.4; }
+.skill-upload-btn {
+  width: 100%; padding: 5px 8px; cursor: pointer;
+  background: var(--surface); color: var(--ink-2);
+  border: 1px dashed var(--line); border-radius: var(--radius-sm);
+  font-size:var(--fs-2); font-family: var(--font-body);
+}
+.skill-upload-btn:hover { border-color: var(--accent); color: var(--accent); }
+/* 消息里「调用了技能」的徽标（协议串已被服务端剥离，这里补可见性） */
+.skill-badge {
+  font-size:var(--fs-2); padding: 1px 6px; border-radius: 999px;
+  background: var(--accent-soft); color: var(--accent);
+  white-space: nowrap;
+}
+
+/* U6：进度条 + 模型状态点阵 */
+.progress-track { height: 4px; background: var(--line); border-radius: 999px; overflow: hidden; margin: 6px 0 8px; }
+.progress-fill { height: 100%; background: var(--accent); border-radius: 999px; transition: width .3s ease; }
+.model-dots { display: flex; gap: 5px; flex-wrap: wrap; }
+.model-dots .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--line); }
+.model-dots .dot.ok   { background: var(--ok); }
+.model-dots .dot.fail { background: var(--err); }
+.model-dots .dot.idle { background: var(--line); }
+
+/* 2026-09-26 用户拍板：主持人视觉区分（金条/底色/金色署名）全部去除，
+   主持人消息与普通成员完全同构，仅 图标作为其身份图标保留 */
+
+
+/* U7：流式防抖动 —— 显式开启浏览器滚动锚定，打字机增长时不再把已读内容推走 */
+.messages { overflow-anchor: auto; }
+.msg.streaming .msg-content { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent); }
+
+/* V6：轮次号此前用 accent 色，每条消息都在和内容争注意力；
+   一行里同时有 msg-round 与 mode-tag 两个 accent 元素。改为中性色，
+   让 .msg-sender 成为 meta 行唯一的重音。 */
+.msg-round { font-size:var(--fs-2); color: var(--ink-3); font-family: var(--font-mono); }
+.msg-time { font-size:var(--fs-2); color: var(--ink-3); font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.msg-content {
+  font-size:var(--fs-3);
+  line-height: 1.72;   /* V16：中文正文建议 1.6-1.75，1.65 是下沿且这是最高频元素 */
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-bubble);
+  padding: 10px 14px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-x: auto;
+  box-shadow: var(--shadow-sm);
+}
+.msg-content pre {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 10px;
+  margin: 6px 0;
+  font-family: var(--font-mono);
+  font-size:var(--fs-2);
+  overflow-x: auto;
+}
+.msg-content code { font-family: var(--font-mono); font-size:var(--fs-2); }
+/* Markdown 适配：表格 / 标题 / 引用 / 分隔线 / 列表 / 链接 */
+.msg-content table {
+  border-collapse: collapse;
+  margin: 6px 0;
+  font-size:var(--fs-2);
+  width: 100%;
+}
+.msg-content table td {
+  border: 1px solid var(--line);
+  padding: 4px 8px;
+  vertical-align: top;
+}
+.msg-content h3, .msg-content h4, .msg-content h5, .msg-content h6 {
+  font-size:var(--fs-3);
+  font-weight: 600;
+  margin: 8px 0 4px;
+}
+.msg-content blockquote {
+  border-left: 3px solid var(--line);
+  margin: 6px 0;
+  padding: 2px 10px;
+  color: var(--ink-2);
+}
+.msg-content hr { border: none; border-top: 1px solid var(--line); margin: 8px 0; }
+.msg-content ol, .msg-content ul { margin: 4px 0; padding-left: 22px; }
+.msg-content li { margin: 2px 0; }
+.msg-content del { opacity: .6; }
+.msg-content a { color: var(--accent); }
+.msg.user-msg .msg-content a { color: #A5B4FC; }
+.msg.user-msg .msg-content table td { border-color: rgba(255,255,255,.16); }
+.msg.user-msg .msg-content blockquote { border-left-color: rgba(255,255,255,.25); color: rgba(255,255,255,.75); }
+.msg.user-msg .msg-content hr { border-top-color: rgba(255,255,255,.16); }
+
+.msg.user-msg { flex-direction: row-reverse; }
+.msg.user-msg .msg-meta { flex-direction: row-reverse; }
+.msg.user-msg .msg-content {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #FFFFFF;
+}
+.msg.user-msg .msg-content pre {
+  background: rgba(255,255,255,.08);
+  border-color: rgba(255,255,255,.14);
+}
+.msg.user-msg .msg-avatar { border-color: var(--ink-2); }
+
+/* Handoff indicator */
+.handoff {
+  text-align: center;
+  padding: 2px 0;
+  font-size:var(--fs-2);
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+}
+.handoff span { color: var(--accent); }
+
+/* 系统消息 — 更轻 */
+.sys-msg {
+  text-align: center;
+  font-size:var(--fs-2);
+  padding: 4px;
+  color: var(--ink-3);
+}
+.sys-msg.error { color: var(--err); }
+
+/* P0-1：Agent 调用失败警示条（浅红） */
+.sys-msg.error-banner {
+  display: flex; align-items: center; gap: 8px;
+  background: var(--err-soft);
+  border: 1px solid rgba(220, 38, 38, .25);
+  color: var(--err);
+  border-radius: var(--radius-sm);
+  padding: 7px 12px;
+  font-size:var(--fs-2);
+  margin: 4px 16px;
+}
+/* N4：失败横幅里的「重试该成员」按钮（此前只能等下一轮或重新发问） */
+.banner-retry {
+  margin-left: auto;
+  flex-shrink: 0;
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid rgba(220, 38, 38, .35);
+  border-radius: var(--radius-xs, 6px);
+  background: var(--surface);
+  color: var(--err);
+  font-size:var(--fs-2);
+  font-family: var(--font-body);
+  cursor: pointer;
+  transition: background .13s ease;
+}
+.banner-retry:hover:not(:disabled) { background: var(--err-soft); }
+.banner-retry:disabled { opacity: .55; cursor: default; }
+/* 2026-10-02 用户反馈：失败横幅「踢出」——直接移出本场讨论（不等重试） */
+.banner-kick {
+  margin-left: 8px;
+  flex-shrink: 0;
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid rgba(120, 120, 120, .35);
+  border-radius: var(--radius-xs, 6px);
+  background: var(--surface);
+  color: var(--ink-2, #555);
+  font-size:var(--fs-2);
+  font-family: var(--font-body);
+  cursor: pointer;
+  transition: background .13s ease;
+}
+.banner-kick:hover:not(:disabled) { background: var(--err-soft); }
+.banner-kick:disabled { opacity: .55; cursor: default; }
+
+/* Typing 指示 — 三点呼吸
+   B5 修复：原与 .input-bar 同占 grid-area:input，同一网格单元重叠且
+   input-bar（DOM 在后、不透明背景）盖在其上，指示器实际不可见。
+   移入 chat-area 绝对定位于底部、jump-bottom 按钮上方。 */
+.typing-indicator {
+  display: none;
+  position: absolute;
+  right: 20px;  /* 用户反馈：移到右下角，避开左侧消息流视觉干扰 */
+  bottom: 46px;
+  z-index: 4;
+  pointer-events: none;
+  max-width: calc(100% - 40px);
+  padding: 5px 12px;
+  font-size:var(--fs-2);
+  color: var(--ink-2);
+  align-items: center;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  box-shadow: var(--shadow-pop);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.typing-indicator.show { display: flex; }
+.typing-indicator .dots { display: inline-flex; gap: 3px; margin-right: 7px; }
+.typing-indicator .dots i {
+  width: 5px; height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: typing-breath 1.2s ease-in-out infinite;
+}
+.typing-indicator .dots i:nth-child(2) { animation-delay: .15s; }
+.typing-indicator .dots i:nth-child(3) { animation-delay: .3s; }
+
+/* 控制按钮（暂停/继续） */
+.btn-pause {
+  height: 34px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 500;
+  font-size:var(--fs-3);
+  cursor: pointer;
+  font-family: var(--font-body);
+  white-space: nowrap;
+  transition: all .13s ease;
+}
+.btn-pause:hover { border-color: #C9CDD4; background: var(--bg); }
+
+/* 任务看板（能力5） */
+.task-board { display: flex; flex-direction: column; gap: 8px; }
+.task-col-title {
+  font-size:var(--fs-2);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+  color: var(--ink-3);
+  margin-bottom: 4px;
+}
+.task-item {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  font-size:var(--fs-2);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  margin-bottom: 5px;
+  line-height: 1.35;
+}
+.task-item .t-title { color: var(--ink); font-weight: 500; }
+.task-item .t-meta { color: var(--ink-3); font-size:var(--fs-2); margin-top: 3px; }
+/* V18：opacity .55 把整个卡片（含已 2.96:1 的 pill）再降到约 1.6，实际不可读。
+   而「完成」是需要被确认的状态，不该最不可见。降到 .78 并把淡化交给删除线。 */
+.task-item.t-done { opacity: .78; }
+.task-item.t-done .t-title { text-decoration: line-through; }
+.task-pill {
+  /* V22：规格与 common.css 的 .badge 对齐（原 padding 1px 8px） */
+  padding: 2px 8px; border-radius: 999px; font-size:var(--fs-2); font-weight: 600;
+}
+.pill-pending { background: var(--warn-soft); color: var(--warn); }
+.pill-progress { background: var(--accent-soft); color: var(--accent); }
+.pill-done { background: var(--ok-soft); color: var(--ok); }
+.pill-failed { background: var(--err-soft); color: var(--err); }
+.pill-high { background: var(--err-soft); color: var(--err); }
+/* V18：优先级与状态共用同一套色时，同卡片上「失败」和「高优先级」完全同色无法区分。
+   优先级改用描边（hollow），状态保持实心（filled）—— 两个维度靠填充方式区分。 */
+.pill-high, .pill-medium, .pill-low { background: transparent; border: 1px solid currentColor; }
+.pill-medium { background: var(--warn-soft); color: var(--warn); }
+.pill-low { background: var(--bg); color: var(--ink-3); border: 1px solid var(--line); }
+.task-empty { color: var(--ink-3); font-size:var(--fs-2); text-align: center; padding: 8px 0; }
+
+/* 用户消息模式标签（群聊/任务） */
+.mode-tag {
+  /* V6/V22：分类标签中性化 + 规格对齐 .badge */
+  padding: 2px 8px; border-radius: 999px; font-size:var(--fs-2); font-weight: 600;
+  background: var(--line-subtle); color: var(--ink-2); margin-left: 4px;
+}
+
+/* 流式打字机气泡 */
+.msg.streaming .msg-content::after {
+  content: '▍';
+  color: var(--accent);
+  animation: caret-blink 1s step-start infinite;
+}
+@keyframes caret-blink { 50% { opacity: 0; } }
+
+/* P1-5：消息编辑按钮（悬停显示）；N9/N20：引用/定向追问按钮同款 */
+.msg-edit, .msg-quote {
+  display: none; border: none; background: none; cursor: pointer;
+  color: var(--ink-3); font-size:var(--fs-2); padding: 0 4px; border-radius: 4px;
+}
+.msg:hover .msg-edit, .msg:hover .msg-quote { display: inline-block; }
+.msg-edit:hover, .msg-quote:hover { color: var(--accent); background: var(--accent-soft); }
+.msg-quote.active { display: inline-block; color: var(--accent); background: var(--accent-soft); }
+
+/* P0-3：文件上传与卡片 */
+.btn-attach {
+  width: 42px; min-width: 42px; height: 42px;
+  border: 1px solid var(--line); border-radius: var(--radius-md);
+  background: var(--surface); color: var(--ink-2);
+  font-size:var(--fs-4); cursor: pointer; transition: all .13s ease;
+}
+.btn-attach:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.btn-attach.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.file-strip {
+  display: flex; gap: 8px; flex-wrap: wrap;
+  padding: 8px 16px; border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.file-chip {
+  display: flex; align-items: center; gap: 6px;
+  padding: 4px 10px; border-radius: 999px;
+  background: var(--bg); border: 1px solid var(--line);
+  font-size:var(--fs-2); color: var(--ink-2); cursor: pointer;
+  transition: all .13s ease;
+}
+.file-chip:hover { border-color: var(--accent); color: var(--accent); }
+/* 2026-09-27 第六轮复审（P3-9）：文件删除按钮 */
+.file-del { border: none; background: none; color: var(--ink-3); font-size:var(--fs-2); cursor: pointer; padding: 0 2px; line-height: 1; }
+.file-del:hover { color: var(--err); }
+.file-chip .fname { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* P2-8：@ 补全菜单 */
+.mention-menu {
+  position: fixed; z-index: 60; background: var(--surface);
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-pop); overflow: hidden; max-height: 180px; overflow-y: auto;
+}
+.mention-item { padding: 6px 10px; font-size:var(--fs-2); cursor: pointer; color: var(--ink); }
+.mention-item.active, .mention-item:hover { background: var(--accent-soft); color: var(--accent); }
+
+/* P1-6：任务卡片悬停操作 */
+.task-item .t-actions { display: none; margin-top: 4px; gap: 4px; flex-wrap: wrap; }
+.task-item:hover .t-actions { display: flex; }
+.task-act {
+  padding: 1px 7px; font-size:var(--fs-2); border-radius: 6px; cursor: pointer;
+  background: var(--surface); border: 1px solid var(--line); color: var(--ink-2);
+  font-family: var(--font-body); transition: all .12s ease;
+}
+.task-act:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.task-act-del:hover { border-color: var(--err); color: var(--err); background: var(--err-soft); }
+
+/* 协作策略配置（能力6） */
+.strategy-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.strategy-grid label { font-size:var(--fs-2); color: var(--ink-3); display: block; margin-bottom: 3px; }
+.strategy-grid input {
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  font-size:var(--fs-2);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  border-radius: 6px;
+  font-family: var(--font-body);
+  font-variant-numeric: tabular-nums;
+  transition: border-color .13s ease, box-shadow .13s ease;
+}
+.strategy-grid input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.card-title .fold { cursor: pointer; user-select: none; }
+
+/* ══════════════════════════════════════════
+   INPUT BAR
+   ══════════════════════════════════════════ */
+.input-bar {
+  grid-area: input;
+  padding: 12px 20px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+}
+.input-bar textarea {
+  flex: 1;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  font-size:var(--fs-3);
+  line-height: 1.6;    /* V16：此前 1.45，中文多行输入挤成一团 */
+  font-family: var(--font-body);
+  resize: none;
+  min-height: 40px;
+  max-height: 280px; /* 审计#16：原 120px 长文本编辑困难 */
+  line-height: 1.45;
+  /* 2026-10-03 用户反馈：粘长链接/无空格长串时输入框底部出现横向滚动条。
+     不禁止换行（长 token 整段溢出会被截断看不到）——改为允许任意位置断行 +
+     兜底隐藏横向溢出，从根上不再产生横向滚动。 */
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  overflow-x: hidden;
+  transition: border-color .13s ease, box-shadow .13s ease;
+}
+.input-bar textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.input-bar textarea::placeholder { color: var(--ink-3); }
+.btn-send {
+  height: 36px;
+  padding: 0 22px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--ink);
+  color: #FFFFFF;
+  font-weight: 500;
+  font-size:var(--fs-3);
+  cursor: pointer;
+  font-family: var(--font-body);
+  white-space: nowrap;
+  transition: background .13s ease;
+}
+.btn-send:hover { background: #2A2E36; }
+.btn-send:disabled { opacity: .4; cursor: not-allowed; }
+.btn-stop {
+  height: 34px;
+  padding: 0 16px;
+  border: 1px solid var(--err);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--err);
+  font-weight: 500;
+  font-size:var(--fs-3);
+  cursor: pointer;
+  font-family: var(--font-body);
+  white-space: nowrap;
+  transition: all .13s ease;
+}
+.btn-stop:hover { background: var(--err-soft); }
+
+/* 会话导出按钮 */
+.btn-export {
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-weight: 500;
+  font-size:var(--fs-3);
+  cursor: pointer;
+  font-family: var(--font-body);
+  white-space: nowrap;
+  transition: all .13s ease;
+}
+.btn-export:hover { background: var(--bg-hover); color: var(--ink); border-color: var(--ink-3); }
+
+/* ══════════════════════════════════════════
+   RIGHT PANEL
+   ══════════════════════════════════════════ */
+.right-panel {
+  grid-area: rightpanel;
+  background: var(--surface);
+  border-left: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.right-panel-inner {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 280px;
+}
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 12px;
+  /* V8：此前这里覆盖了 common.css 的 box-shadow: var(--shadow-sm)，
+     四页卡片全部无阴影 —— 白卡片浮在浅灰底上只有 1px 边框，没有托起感。 */
+  box-shadow: var(--shadow-sm);
+}
+.card-title {
+  font-size:var(--fs-2);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+  color: var(--ink-3);
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.metric-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 4px 0;
+  font-size:var(--fs-2);
+}
+.metric-label { color: var(--ink-2); font-size:var(--fs-2); }
+.metric-value {
+  /* V17：右侧面板 7 张卡原本零主次，卡片标题 10px 比内文还小 —— 层级是反的。
+     把信息密度最高的「当前消耗」提为主卡：数值放大到 18px。 */
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  font-family: var(--font-mono);
+  font-size:var(--fs-5);
+  color: var(--ink);
+}
+.metric-value.accent { color: var(--accent); }
+.metric-value.cyan { color: var(--accent); }
+.metric-value.teal { color: var(--ok); }
+.metric-value.rose { color: var(--warn); }
+/* V17：卡片标题不再比内文小（原 10px < 内文 12px），并对中文去掉无意义的
+   uppercase 与过大的字距（中文无大小写，1.2px 字距把标题拉散） */
+.card-title { font-size:var(--fs-2); letter-spacing: .2px; text-transform: none; }
+#metricsCard { background: var(--bg); }
+
+/* 右侧面板模型行 */
+.model-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 2px;
+  border-bottom: 1px solid var(--line);
+}
+.model-row:last-child { border-bottom: none; }
+.model-row .m-icon { font-size:var(--fs-4); flex-shrink: 0; width: 24px; text-align: center; }
+.model-row .m-name { font-weight: 500; font-size:var(--fs-2); flex: 1; min-width: 0; }
+.model-row .m-spec { font-size:var(--fs-2); color: var(--ink-3); max-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Toggle switch */
+.toggle-switch {
+  position: relative;
+  display: inline-block;
+  width: 36px; height: 20px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.toggle-switch input { display: none; }
+.toggle-slider {
+  position: absolute; inset: 0;
+  background: #E2E4E9;
+  border-radius: 999px;
+  transition: all .15s ease;
+}
+.toggle-slider::before {
+  content: '';
+  position: absolute;
+  width: 16px; height: 16px;
+  left: 2px; top: 2px;
+  background: #FFFFFF;
+  border-radius: 50%;
+  box-shadow: 0 1px 2px rgba(16,24,40,.15);
+  transition: all .15s ease;
+}
+.toggle-switch input:checked + .toggle-slider {
+  background: color-mix(in srgb, var(--mcolor, var(--accent)) 25%, #FFFFFF);
+}
+.toggle-switch input:checked + .toggle-slider::before {
+  background: var(--mcolor, var(--accent));
+  transform: translateX(16px);
+}
+.toggle-switch input:disabled + .toggle-slider { opacity: .4; cursor: not-allowed; }
+
+/* 告警 — 克制的浅色警示条 */
+.alert-item {
+  padding: 6px 9px;
+  border-radius: 6px;
+  margin-bottom: 4px;
+  font-size:var(--fs-2);
+  border-left: 3px solid;
+  line-height: 1.4;
+}
+.alert-item.error { background: var(--err-soft); border-left-color: var(--err); color: var(--err); }
+.alert-item.warning { background: var(--warn-soft); border-left-color: var(--warn); color: var(--warn); }
+.alert-ok { color: var(--ok); font-size:var(--fs-2); }
+
+/* ══════════════════════════════════════════
+   TOAST
+   ══════════════════════════════════════════ */
+.toast-container {
+  position: fixed;
+  top: 58px;
+  right: 16px;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.toast {
+  padding: 10px 16px;
+  border-radius: var(--radius-sm);
+  font-size:var(--fs-3);
+  font-weight: 500;
+  animation: toast-in .25s ease;
+  max-width: calc(100vw - 32px); /* 审计#10：小屏不超出视口 */
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--ink-3);
+  box-shadow: var(--shadow-pop);
+  color: var(--ink);
+}
+.toast.success { border-left-color: var(--ok); }
+.toast.error { border-left-color: var(--err); }
+.toast.info { border-left-color: var(--accent); }
+
+/* ══════════════════════════════════════════
+   MODAL（U5/U6：编辑消息与任务重派弹窗）
+   ══════════════════════════════════════════ */
+.modal-overlay { display: none; position: fixed; inset: 0; background: rgba(22,24,29,.42); z-index: 100; align-items: center; justify-content: center; }
+.modal-overlay.open { display: flex; }
+.modal {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 20px;
+  width: 560px;
+  max-width: calc(100vw - 32px);
+  max-height: 80vh;
+  overflow-y: auto;
+  /* V5：模态框是层级最高的浮层，此前与 toast 共用 --shadow-pop。 */
+  box-shadow: var(--shadow-lg);
+}
+/* V7：去掉中文标题的负字距（中文字面满格，负字距让括号/引号处笔画相碰）
+.modal h3 { font-size:var(--fs-4); font-weight: 600; margin: 0 0 14px; }
+.modal textarea {
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  font-size:var(--fs-3);
+  font-family: var(--font-body);
+  resize: vertical;
+  line-height: 1.6;
+}
+.modal textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.modal select {
+  width: 100%;
+  height: 36px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  font-size:var(--fs-3);
+  font-family: var(--font-body);
+}
+.modal select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.modal-btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+
+/* N2：导出选项行（格式单选 + 内容勾选） */
+.export-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin-bottom: 14px; }
+.export-row:last-of-type { margin-bottom: 4px; }
+.export-label { font-size:var(--fs-2); color: var(--ink-3); min-width: 30px; }
+.export-opt { display: inline-flex; align-items: center; gap: 6px; font-size:var(--fs-3); color: var(--ink); cursor: pointer; }
+.export-opt input { accent-color: var(--accent); margin: 0; cursor: pointer; }
+
+/* U7：移动端抽屉遮罩（body.sidebar-open / panel-open 时显示） */
+.drawer-backdrop {
+  display: none;
+  position: fixed;
+  inset: 0;
+  top: 50px;
+  background: rgba(22,24,29,.35);
+  z-index: 35;
+  border: none;
+}
+body.sidebar-open .drawer-backdrop, body.panel-open .drawer-backdrop { display: block; }
+
+/* ══════════════════════════════════════════
+   SPINNER
+   ══════════════════════════════════════════ */
+.spinner {
+  display: inline-block;
+  width: 16px; height: 16px;
+  border: 2px solid var(--line);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin .6s linear infinite;
+}
+
+/* ══════════════════════════════════════════
+   ANIMATIONS
+   ══════════════════════════════════════════ */
+@keyframes msg-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes toast-in { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes pulse-dot { 0%, 100% { box-shadow: 0 0 0 0 rgba(22,163,74,.35); } 50% { box-shadow: 0 0 0 3px rgba(22,163,74,0); } }
+@keyframes typing-breath { 0%, 60%, 100% { opacity: .3; transform: scale(.8); } 30% { opacity: 1; transform: scale(1); } }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* V11：减弱动效偏好已上移至 common.css 统一实现（含 iteration-count） */
+/* ══════════════════════════════════════════
+   RESPONSIVE
+   ══════════════════════════════════════════ */
+@media (max-width: 1200px) {
+  .app-layout { grid-template-columns: 240px 1fr 260px; }
+}
+@media (max-width: 900px) {
+  .app-layout { grid-template-columns: 220px 1fr 0px; }
+  /* B11 修复：701–900px 平板宽度下右栏改为抽屉（此前 display:none 且 ◧ 按钮
+     走桌面折叠分支，右栏完全不可达）——与 ≤700px 抽屉共用 body.panel-open */
+  .right-panel {
+    display: flex;
+    visibility: visible;
+    position: fixed;
+    top: 50px; bottom: 0; right: 0;
+    width: 300px; max-width: 88vw;
+    z-index: 40;
+    transform: translateX(105%);
+    transition: transform .22s ease;
+  }
+  body.panel-open .right-panel { transform: translateX(0); box-shadow: var(--shadow-lg); }
+  /* 审计#5：窄屏下模式切换器允许横向滚动，避免挤压换行撑高顶栏 */
+  .topbar { gap: 8px; padding: 0 10px; }
+  .topbar-logo span:last-child { display: none; }
+  .topbar-center { justify-content: flex-start; overflow: hidden; }
+  .mode-switch-big { max-width: 100%; overflow-x: auto; scrollbar-width: none; flex-shrink: 1; }
+  .mode-switch-big::-webkit-scrollbar { display: none; }
+  .mode-opt { padding: 5px 12px; font-size:var(--fs-2); }
+  .topbar-actions { flex-shrink: 0; }
+}
+@media (max-width: 700px) {
+  /* UX-3 修复：窄屏不再隐藏侧栏/右栏，改为可滑出抽屉——
+     此前 display:none 导致移动端无法新建/切换会话、无法选择模型与主持人 */
+  .app-layout { grid-template-columns: 0px 1fr 0px; }
+  .sidebar {
+    display: flex;
+    visibility: visible;
+    position: fixed;
+    top: 50px; bottom: 0; left: 0;
+    width: 272px; max-width: 84vw;
+    z-index: 40;
+    transform: translateX(-105%);
+    transition: transform .22s ease;
+  }
+  body.sidebar-open .sidebar { transform: translateX(0); box-shadow: var(--shadow-lg); }
+  .right-panel {
+    display: flex;
+    visibility: visible;
+    position: fixed;
+    top: 50px; bottom: 0; right: 0;
+    width: 300px; max-width: 88vw;
+    z-index: 40;
+    transform: translateX(105%);
+    transition: transform .22s ease;
+  }
+  body.panel-open .right-panel { transform: translateX(0); box-shadow: var(--shadow-lg); }
+}
+
+/* 审计#13：触屏设备（无 hover）下，悬停才显示的操作按钮改为始终可见 */
+@media (hover: none) {
+  .session-del { opacity: 1; width: 34px; height: 34px; display: flex; align-items: center; justify-content: center; }
+  /* 第十轮 UX 修复（丙-2）：置顶此前无触屏兜底，触屏上永远不可发现 */
+  .session-pin { opacity: 1; width: 34px; height: 34px; display: flex; align-items: center; justify-content: center; }
+  .msg-edit { display: inline-block; }
+  .task-item .t-actions { display: flex; }
+  .task-act { padding: 6px 10px; min-height: 36px; }
+  .model-row .toggle-switch { width: 44px; height: 26px; }
+  .model-row .toggle-slider::before { width: 20px; height: 20px; }
+  .model-row .toggle-switch input:checked + .toggle-slider::before { transform: translateX(18px); }
+}
+
+</style>
+<link rel="stylesheet" href="/web/design-system.css">
+<script src="/web/common.js"></script>
+</head>
+<body>
+
+<div class="app-layout" id="appLayout">
+
+  <!-- TOP BAR -->
+  <header class="topbar">
+    <div class="topbar-logo">
+      
+      <span>weidai-roundtable</span>
+    </div>
+    <div class="topbar-sep"></div>
+    <div class="topbar-center">
+      <div class="mode-switch-big" id="modeSwitch" role="tablist" aria-label="群聊模式">
+        <button type="button" class="mode-opt active" data-mode="normal" role="tab" aria-selected="true">自由讨论</button>
+        <span class="mode-divider"></span>
+        <button type="button" class="mode-opt" data-mode="dispatch" role="tab" aria-selected="false">任务调派</button>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <a href="/" class="nav-home topbar-link" aria-current="page" aria-label="返回群聊">群聊</a>
+      <input class="more-toggle sr-only" type="checkbox" id="moreToggleHome" aria-label="展开更多导航">
+      <label class="more-label" for="moreToggleHome">更多</label>
+      <div class="top-extra">
+        <a href="/kb" class="topbar-link" id="topbarKb" target="_blank">知识库</a>
+        <a href="/dashboard" class="topbar-link" id="topbarMonitor" target="_blank">监控</a>
+        <a href="/admin" class="topbar-link" target="_blank">后台管理</a>
+        <button class="topbar-link" id="btnAbout" title="关于" aria-label="关于" style="background:none;border:none;cursor:pointer">
+          <svg class="icon-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 8h.01"></path></svg>
+          <span class="sr-only">关于</span>
+        </button>
+      </div>
+      <button class="panel-toggle" id="toggleSidebar" title="收起/展开侧边栏" aria-label="收起或展开侧边栏" aria-expanded="true" aria-controls="sidebar"></button>
+      <button class="panel-toggle" id="togglePanel" title="切换右侧面板" aria-label="切换右侧面板" aria-expanded="true" aria-controls="rightPanel">
+        <svg class="icon-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M15 4v16"></path></svg>
+        <span class="sr-only">切换右侧面板</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-header">
+      <button class="btn-primary" id="btnNewSession">+ 新建会话</button>
+    </div>
+    <!-- N10：会话搜索（关键词过滤在 refreshSessions 内完成；输入侧 250ms 防抖，
+         2026-10-13（P1-62）：此前注释写「不发请求」，实际每次按键都会 GET /api/sessions） -->
+    <div class="session-search-wrap">
+      <input id="sessionSearch" class="session-search" type="search"
+             placeholder="搜索会话…" aria-label="搜索会话" autocomplete="off">
+    </div>
+    <div class="sidebar-label">会话列表</div>
+    <div class="session-list" id="sessionList" role="listbox" aria-label="会话列表"></div>
+    <div class="sidebar-footer"><a class="copyright" href="https://weidai.me" target="_blank" rel="noopener">© 2026 weidai.me</a></div>
+  </aside>
+
+  <!-- CHAT AREA -->
+  <main class="chat-area">
+    <!-- U2：右缘迷你导航条（刻度=轮次、色点=发言人品牌色、点击跳转） -->
+    <div class="mini-map" id="miniMap" aria-label="讨论导航条" title="点击跳转到对应发言"></div>
+    <div class="chat-header">
+      <div>
+        <span class="chat-title" id="chatTitle">选择一个会话开始</span>
+        <span class="chat-id" id="chatId"></span>
+      </div>
+      <!-- 审计#19：运行控制按钮固定在聊天头部，输入栏布局不再跳动 -->
+      <div class="chat-header-actions">
+        <button class="btn-export" id="btnExport" title="导出本会话（Markdown / Word，可选是否含主持人总结）" aria-label="导出会话">导出</button>
+        <button class="btn-pause" id="btnPause" style="display:none" aria-label="暂停会话">⏸ 暂停</button>
+        <button class="btn-pause" id="btnResume" style="display:none" aria-label="继续会话">▶ 继续</button>
+        <button class="btn-stop" id="btnStop" style="display:none" aria-label="停止会话">⏹ 停止</button>
+      </div>
+    </div>
+    <div class="file-strip" id="fileStrip" style="display:none"></div>
+    <div class="messages" id="messages">
+      <div class="empty-state" role="status" aria-live="polite">
+        <svg class="empty-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 8v8M8 12h8"></path></svg>
+        <p class="visually-hidden">当前没有消息，可在下方输入任务开始协作</p>
+        <!-- 空态首段说明已按 2026-11-10 用户要求移除 -->
+        <!-- 空态「新建会话」按钮已按 2026-11-10 用户要求移除；左侧「+ 新建会话」仍是入口 -->
+        <div class="empty-sub">在下方输入任务开始协作 · Enter 换行</div>
+        
+      </div>
+    </div>
+    <!-- TYPING INDICATOR（能力7：下一位发言者确定即显示；B5 修复移入 chat-area 绝对定位） -->
+    <div class="typing-indicator" id="typingIndicator"><span class="dots"><i></i><i></i><i></i></span><span id="typingText"></span></div>
+    <button class="jump-bottom" id="jumpBottom" style="display:none" aria-label="跳转到最新消息">有新消息</button>
+  </main>
+
+  <!-- P2-8：@ 补全下拉 -->
+  <div class="mention-menu" id="mentionMenu" style="display:none"></div>
+
+  <!-- INPUT BAR -->
+  <!-- U10：拖拽上传 —— 拖入时全屏虚线框反馈 -->
+  <div class="drop-veil" id="dropVeil" aria-hidden="true">
+    <div class="drop-inner">松开即上传（PDF / PPTX / DOCX / TXT / MD，≤20MB）</div>
+  </div>
+
+  <div class="input-bar">
+    <!-- U5：讨论阶段状态行 —— 此前只有流式输出时有反馈，模型间切换的间隙是黑箱，
+         用户会反复怀疑「是不是卡住了」。数据源：selection / typing / agent_error / done 帧。
+         放在 input-bar 内部并通栏（flex-basis:100%），避免与它争同一个 grid 区域。 -->
+    <div class="run-status" id="runStatus" role="status" aria-live="polite" style="display:none">
+      <span class="rs-icon" id="runStatusIcon">⏳</span>
+      <span class="rs-text" id="runStatusText"></span>
+    </div>
+    <!-- N9/N20：引用追问 / 定向追问态（点消息上的 / 出现，可取消） -->
+    <div class="quote-chip" id="quoteChip" style="display:none">
+      
+      <span class="qc-text" id="quoteChipText"></span>
+      <button class="qc-close" title="取消引用" aria-label="取消引用">×</button>
+    </div>
+    <!-- N24：知识库总结选择器（点 展开；选中后作为开场上下文注入） -->
+    <div class="kb-picker" id="kbPicker" style="display:none"></div>
+    <div class="kb-chip" id="kbChip" style="display:none">
+      
+      <span class="qc-text" id="kbChipText"></span>
+      <button class="qc-close" title="取消知识库上下文" aria-label="取消知识库上下文">×</button>
+    </div>
+    <!-- 第十轮 UX 修复（乙-10）：强制指令开启时常显 chip（此前只有一条会消失的 toast，
+         切个窗口就忘了，下一条普通消息会被当强制指令立即注入） -->
+    <div class="kb-chip" id="directiveChip" style="display:none">
+      
+      <span class="qc-text">强制指令已开启：下一条消息将立即注入执行</span>
+      <button class="qc-close" title="关闭强制指令" aria-label="关闭强制指令">×</button>
+    </div>
+    <!-- N24：知识库上下文入口（空闲期可用；运行中不需要——插话不会重新开场） -->
+    <button class="btn-attach" id="btnKb" title="基于知识库总结发起讨论" aria-label="选择知识库总结">知识</button>
+    <button class="btn-attach" id="btnAttach" title="上传文件（PDF/PPTX/DOCX/TXT/MD，≤20MB）" aria-label="上传文件">附件</button>
+    <!-- L-6：强制指令入口（运行中显示；P1-5 最高优先级队列此前前端不可达） -->
+    <button class="btn-attach" id="btnDirective" style="display:none" title="强制指令：下一条消息以最高优先级立即注入群聊执行" aria-label="切换强制指令模式">指令</button>
+    <!-- 2026-10-03 用户要求：规范上传格式——与后端 file_utils.ALLOWED_EXTS 严格一致
+         （此前多列了 .ppt，选它必被后端 400 拒） -->
+    <input type="file" id="fileInput" accept=".pdf,.pptx,.docx,.txt,.md" style="display:none">
+    <textarea id="msgInput" placeholder="输入任务" aria-label="消息输入框"></textarea>
+    <button class="btn-send" id="btnSend">发送</button>
+  </div>
+
+  <!-- RIGHT PANEL（P0-A 信息分层：消耗/策略/发言决策仅后台可见，DOM 保留但隐藏） -->
+  <aside class="right-panel" id="rightPanel">
+    <div class="right-panel-inner">
+      <div class="card" id="metricsCard">
+        <div class="card-title">⏱ 当前消耗</div>
+        <div class="metric-row"><span class="metric-label">Token 消耗</span><span class="metric-value cyan" id="metricTokens">0</span></div>
+        <div class="metric-row"><span class="metric-label">消息数</span><span class="metric-value" id="metricMsgs">0</span></div>
+        <!-- U6：自由讨论模式此前完全没有进度概念，长讨论里不知道还要等多久 -->
+        <div class="metric-row"><span class="metric-label">进度</span><span class="metric-value" id="metricRounds">- / -</span></div>
+        <div class="progress-track" id="metricBar"><div class="progress-fill" id="metricBarFill" style="width:0%"></div></div>
+        <div class="model-dots" id="metricDots"></div>
+      </div>
+      <div class="card" id="modelCard">
+        <div class="card-title">参与模型</div>
+        <div id="modelCheckList">
+          <!-- JS 动态填充 6 个模型的开关行 -->
+          <div style="color:var(--text-muted);font-size:11px">加载中...</div>
+        </div>
+        <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border-subtle)" id="moderatorBlock">
+          <div style="font-size:10px;color:var(--txt3);margin-bottom:4px" id="moderatorLabel">选择主持人</div>
+          <select id="moderatorSelect" aria-label="选择主持人" style="padding:5px 8px;background:var(--bg-tertiary);border:1px solid var(--border);color:var(--text-primary);font-size:11px;border-radius:4px;font-family:var(--font-body);width:100%">
+          </select>
+        </div>
+      </div>
+      <!-- 批次六 N28b：会话级 Skill 勾选（本会话全体成员共享；改动在下一轮讨论生效） -->
+      <div class="card" id="skillCard" style="display:none">
+        <div class="card-title">技能
+          <span style="font-size:10px;color:var(--text-muted);font-weight:400">本会话全员共享</span>
+        </div>
+        <div id="skillCheckList"></div>
+        <div id="skillUploadRow" style="display:none;margin-top:6px">
+          <button type="button" class="skill-upload-btn" id="skillUploadBtn">
+            上传 SKILL.md
+          </button>
+          <input type="file" id="skillFileInput" accept=".md,.markdown,.txt" style="display:none">
+        </div>
+        <div class="skill-hint">成员按需调用（输出【调用Skill-名称】），勾选改动在下一轮讨论生效</div>
+      </div>
+      <div class="card" id="taskCard" style="display:none">
+        <div class="card-title">任务看板 <span id="taskCounts" style="font-size:10px;color:var(--text-muted)"></span></div>
+        <div id="taskBoard" class="task-board"><div class="task-empty">暂无任务</div></div>
+      </div>
+      <div class="card" id="strategyCard">
+        <div class="card-title"><span class="fold" id="foldStrategy">协作策略 ▸</span></div>
+        <div id="strategyPanel" style="display:none" class="strategy-grid">
+          <div><label for="stMaxRounds" title="含提问轮：最少 2 轮，保证至少一位成员能发言">最大轮数 max_rounds</label><input id="stMaxRounds" type="number" min="2" value="60" title="含提问轮：最少 2 轮，保证至少一位成员能发言"></div>
+          <div><label for="stModInterval">主持人介入间隔（条）</label><input id="stModInterval" type="number" min="1" value="3"></div>
+          <div><label for="stModMax">主持人介入上限（次）</label><input id="stModMax" type="number" min="1" value="5"></div>
+          <div><label for="stTurnsPerAgent">单Agent发言上限（轮）</label><input id="stTurnsPerAgent" type="number" min="1" value="60"></div>
+          <div><label for="stMaxMsgs">消息总量上限（空=自动）</label><input id="stMaxMsgs" type="number" min="10" value=""></div>
+          <div><label for="stSummaryChars">历史摘要长度（字符）</label><input id="stSummaryChars" type="number" min="200" value="1500"></div>
+          <div style="grid-column:span 2"><label for="stHistoryMsgs">历史注入条数（条）</label><input id="stHistoryMsgs" type="number" min="1" value="60"></div>
+        </div>
+      </div>
+      <div class="card" id="selectionCard" style="display:none">
+        <div class="card-title">发言决策</div>
+        <div id="selectionList" style="max-height:200px;overflow-y:auto;font-size:11px;color:var(--text-muted)">暂无记录</div>
+      </div>
+      <div class="card" id="alertCard" style="display:none">
+        <div class="card-title">告警</div>
+        <div id="alertPanel"></div>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<!-- Toast Container -->
+<div class="toast-container" id="toastContainer" aria-live="polite" aria-atomic="true"></div>
+
+<!-- U7：移动端抽屉遮罩（点击关闭侧栏/右栏抽屉） -->
+<div class="drawer-backdrop" id="drawerBackdrop" aria-label="关闭抽屉"></div>
+
+<!-- U5：消息编辑弹窗（替代 prompt()，支持长文本编辑与取消） -->
+<div class="modal-overlay" id="editMsgModal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="editMsgTitle">
+    <h3 id="editMsgTitle">编辑消息（保存后将以【人类修正】注入群聊）</h3>
+    <textarea id="editMsgText" rows="8" placeholder="输入修正后的内容…"></textarea>
+    <div class="modal-btns">
+      <button class="btn-pause" id="editMsgCancel" style="height:32px">取消</button>
+      <button class="btn-send" id="editMsgSave" style="height:32px;font-size:var(--fs-2)">保存修正</button>
+    </div>
+  </div>
+</div>
+
+
+<!-- N23：总结 任务候选确认弹窗（只抽取不落库，逐条勾选后才建任务） -->
+<div class="modal-overlay" id="extractTasksModal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="extractTasksTitle">
+    <h3 id="extractTasksTitle">从总结生成任务</h3>
+    <div id="extractTasksBody" style="font-size:var(--fs-2);color:var(--ink-2);max-height:52vh;overflow-y:auto">抽取中…</div>
+    <div class="modal-btns">
+      <button class="btn-pause" id="extractTasksCancel" style="height:32px">取消</button>
+      <button class="btn-send" id="extractTasksSave" style="height:32px;font-size:var(--fs-2)">创建勾选的任务</button>
+    </div>
+  </div>
+</div>
+
+<!-- 2026-10-03 用户需求：前端上传 Skill = 选择文件 + 自定义名字（与后台同款体验） -->
+<div class="modal-overlay" id="skillUploadModal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="skillUploadTitle" style="width:440px">
+    <h3 id="skillUploadTitle">上传 Skill</h3>
+    <div id="skillUploadFileName" style="font-size:11px;color:var(--ink-3);margin-bottom:10px"></div>
+    <label for="skillUploadName" style="display:block;font-size:11px;color:var(--ink-3);margin-bottom:4px">技能名称（必填，可修改）</label>
+    <input id="skillUploadName" type="text" maxlength="40" placeholder="例如：竞品分析"
+      style="width:100%;box-sizing:border-box;background:var(--surface);border:1px solid var(--line);color:var(--ink);padding:7px 10px;border-radius:6px;font-size:var(--fs-2);font-family:var(--font-body);margin-bottom:10px">
+    <label for="skillUploadDesc" style="display:block;font-size:11px;color:var(--ink-3);margin-bottom:4px">一句话描述（成员选择调用时看到，可留空）</label>
+    <input id="skillUploadDesc" type="text" maxlength="200" placeholder="例如：按结构化框架输出竞品对比"
+      style="width:100%;box-sizing:border-box;background:var(--surface);border:1px solid var(--line);color:var(--ink);padding:7px 10px;border-radius:6px;font-size:var(--fs-2);font-family:var(--font-body)">
+    <div class="modal-btns">
+      <button class="btn-pause" id="skillUploadCancel" style="height:32px">取消</button>
+      <button class="btn-send" id="skillUploadConfirm" style="height:32px;font-size:var(--fs-2)">导入</button>
+    </div>
+  </div>
+</div>
+
+<!-- U6：任务重派弹窗（下拉选择显示名，替代 prompt() 手打） -->
+<div class="modal-overlay" id="reassignModal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="reassignTitle">
+    <h3 id="reassignTitle">⟳ 重派任务</h3>
+    <select id="reassignSelect" aria-label="选择新的负责人"></select>
+    <div class="modal-btns">
+      <button class="btn-pause" id="reassignCancel" style="height:32px">取消</button>
+      <button class="btn-send" id="reassignSave" style="height:32px;font-size:var(--fs-2)">确定重派</button>
+    </div>
+  </div>
+</div>
+
+<!-- N2：导出弹窗（格式 + 内容选项）—— 原先只能导出 Markdown 且裁掉主持人总结 -->
+<div class="modal-overlay" id="exportModal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="exportTitle">
+    <h3 id="exportTitle">导出会话</h3>
+    <div class="export-row">
+      <span class="export-label" id="exportFmtLabel">格式</span>
+      <label class="export-opt"><input type="radio" name="exportFmt" value="md" checked> Markdown（.md）</label>
+      <label class="export-opt"><input type="radio" name="exportFmt" value="docx"> Word（.docx）</label>
+    </div>
+    <div class="export-row">
+      <span class="export-label" id="exportContentLabel">内容</span>
+      <label class="export-opt"><input type="checkbox" id="exportMembers" checked> 成员对话</label>
+      <label class="export-opt"><input type="checkbox" id="exportSummary" checked> 主持人总结</label>
+      <label class="export-opt"><input type="checkbox" id="exportMeta"> 轮次 / token</label>
+    </div>
+    <div class="modal-btns">
+      <button class="btn-pause" id="exportCancel" style="height:32px">取消</button>
+      <button class="btn-send" id="exportConfirm" style="height:32px;font-size:var(--fs-2)">导出</button>
+    </div>
+  </div>
+</div>
+
+<script src="/web/index.js"></script>
+
+<!-- ═══ 关于（仅版本号） ═══ -->
+<div id="aboutModal" class="modal-overlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:9999;align-items:center;justify-content:center">
+  <div class="modal-box" style="background:var(--surface);border-radius:12px;max-width:480px;width:90%;padding:24px;max-height:85vh;overflow-y:auto">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+      <h3 style="margin:0">关于</h3>
+      <button class="btn-close-modal modal-x" aria-label="关闭关于" style="background:none;border:none;cursor:pointer"></button>
+    </div>
+    <div id="aboutContent" style="line-height:1.8;font-size:var(--fs-4)"></div>
+  </div>
+</div>
+
+<script src="/web/about.js"></script>
+</body>
+</html>

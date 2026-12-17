@@ -1,0 +1,81 @@
+# 虚拟环境
+venv/
+.venv/
+
+# 环境变量与密钥（含真实凭据，绝不入库）
+.env
+.env.*
+!.env.example
+.secrets/
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Python 缓存
+__pycache__/
+*.pyc
+
+# 运行数据与数据库
+monitor_data.db
+monitor_data.db-shm
+monitor_data.db-wal
+data/
+uploads/
+logs/
+replay_*.json
+
+# 构建产物
+packages/
+verify_data/
+dist/
+build/
+htmlcov/
+
+# 测试产物
+.pytest_cache/
+.coverage
+
+# 系统与编辑器
+.DS_Store
+*.swp
+*.swo
+coding/
+
+# 工作区元数据（本地记忆/审计过程，不随仓库发布）
+.workbuddy/
+
+# 备份与补丁（编辑器/批量改写的残留，不随仓库发布）
+*.bak
+*.bak.*
+*.orig
+*.rej
+*.diff
+*.patch
+*~
+
+# 审核过程产物（findings/coverage/源码副本/补丁快照，落盘到 docs/ 而非仓库）
+tasks/
+evidence/
+
+# 根目录内部报告白名单（阶段 0 命名的中文过程文档，落盘到 docs/）
+/全量代码审核报告*.md
+/全项目修复完成报告.md
+/变更批次记录*.md
+/安全审查报告.md
+/提示词_全项目深度审核.md
+/检查点A2_待改项清单.md
+/终检报告.md
+/项目档案.md
+
+# 散落的日志（logs/ 已整体覆盖，此处兜住根目录与其他目录）
+*.log
+
+# 智能体工作区临时说明（发布前人工删除）
+/智能体必读，发布前人工删除此文件.md
+
+# 调试脚本（kb_debug*.py 为临时调试脚本，不建议发布）
+kb_debug*.py
+
+# 审计/审查过程文档（含发布门禁报告，含本机路径与内部口径，不随仓库发布）
+docs/

@@ -1,0 +1,985 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>知识库 — weidai-roundtable</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234B6270'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23FCFCFB'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/web/common.css">
+<style>
+/* 页面令牌 — 核心色板见 common.css（与 admin.html 同款别名） */
+:root {
+  --font: -apple-system, "SF Pro SC", "PingFang SC", "Segoe UI", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --hover: #F6F7F9;
+  --radius-bubble: 10px;
+}
+body{font-family:var(--font);background:var(--bg);color:var(--ink);min-height:100vh;-webkit-font-smoothing:antialiased}
+
+/* 顶栏 — 纤细（同 admin.html） */
+.top{background:var(--surface);border-bottom:1px solid var(--line);padding:0 24px;height:52px;display:flex;align-items:center;gap:16px}
+.top h1{font-size:var(--fs-4);font-weight:600;letter-spacing:-0.01em;display:flex;align-items:center;gap:8px}
+.top .search{position:relative;display:flex;align-items:center}
+.top .search input{width:240px;height:30px;padding:0 40px 0 12px;background:var(--surface);border:1px solid var(--line);border-radius:8px;font-size:var(--fs-2);color:var(--ink);font-family:var(--font)}
+.top .search input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.top .search input::placeholder{color:var(--ink-3)}
+.top .search button{position:absolute;right:4px;width:24px;height:24px;border:none;background:none;cursor:pointer;font-size:var(--fs-2);border-radius:6px}
+.top .search button:hover{background:var(--accent-soft)}
+.top .links{display:flex;gap:8px;margin-left:auto;align-items:center}
+.top a{color:var(--accent);text-decoration:none;font-size:var(--fs-2);padding:5px 10px;border-radius:6px;transition:background .13s ease}
+.top a:hover{background:var(--accent-soft)}
+
+/* 主布局 */
+.kb-main{display:grid;grid-template-columns:300px 1fr;gap:16px;padding:16px 24px;max-width:1400px;margin:0 auto;min-height:calc(100vh - 52px)}
+@media(max-width:900px){.kb-main{grid-template-columns:1fr}}
+
+/* 卡片 */
+/* V21：统一由 common.css 提供；此处只保留侧栏需要的内容区滚动 */
+.card{display:flex;flex-direction:column;overflow:hidden}
+.card-bd{overflow-y:auto}
+
+/* 侧栏会话列表 */
+.kb-side{min-height:calc(100vh - 52px - 32px);max-height:calc(100vh - 52px - 32px)}
+.kb-side .card-hd .count{font-weight:400;color:var(--ink-3);font-size:var(--fs-1);margin-left:auto;font-variant-numeric:tabular-nums}
+.kb-side .search-note{padding:8px 16px;background:var(--accent-soft);border-bottom:1px solid var(--line);font-size:var(--fs-2);color:var(--accent);display:none}
+.session-list{flex:1;overflow-y:auto}
+.session-row{padding:10px 16px;border-bottom:1px solid var(--line);cursor:pointer;transition:background .13s ease,transform .13s ease}
+.session-row:hover{background:var(--hover);transform:translateX(2px)}
+.session-row.active{background:var(--accent-soft)}
+.session-row.picked{border-left:3px solid var(--accent)}
+.s-row-main{display:flex;align-items:center;gap:10px;min-width:0}
+.s-check{width:15px;height:15px;flex-shrink:0;accent-color:var(--accent);cursor:pointer}
+.s-info{flex:1;min-width:0}
+.s-name{font-size:var(--fs-3);font-weight:500;color:var(--ink);display:flex;align-items:center;gap:6px;min-width:0}
+.s-name span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.s-meta{display:flex;align-items:center;gap:8px;margin-top:5px;font-size:var(--fs-2);color:var(--ink-3);font-variant-numeric:tabular-nums}
+.s-meta .dot{width:6px;height:6px;border-radius:50%;background:#C9CDD4;flex-shrink:0}
+.s-meta .dot.running{background:var(--ok)}
+.session-list .empty{padding:28px 16px;text-align:center;color:var(--ink-3);font-size:var(--fs-2)}
+
+/* 徽章 / 按钮 / Toast（同 admin.html 组件） */
+.tag{padding: 2px 8px; border-radius: 999px; font-size:var(--fs-1); font-weight: 600;;flex-shrink:0}   /* V22：与 .badge 对齐 */
+.tag-off{background:var(--bg);color:var(--ink-3);border:1px solid var(--line)}
+.btn{height:30px;padding:0 14px;border:none;border-radius:8px;font-size:var(--fs-2);font-weight:500;cursor:pointer;font-family:var(--font);transition:all .13s ease;white-space:nowrap}
+.btn-pri{background:var(--ink);color:#FFFFFF}
+.btn-pri:hover{background:#2A2E36}
+.btn-ghost{background:var(--surface);border:1px solid var(--line);color:var(--ink)}
+.btn-ghost:hover{border-color:#C9CDD4;background:var(--bg)}
+.btn-sm{height:26px;padding:0 10px;font-size:var(--fs-2)}
+.btn:disabled{opacity:.55;cursor:not-allowed}
+.toast{padding:10px 16px;border-radius:8px;font-size:var(--fs-3);animation:kb-in .25s ease;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow-pop);color:var(--ink);max-width:380px}
+.toast.ok{border-left:3px solid var(--ok)}
+.toast.err{border-left:3px solid var(--err)}
+@keyframes kb-in{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:translateY(0)}}
+
+/* 右侧三态视图 */
+.kb-detail{display:flex;flex-direction:column;gap:16px;min-width:0}
+.kb-detail .card{flex:1;min-height:300px}
+.empty-view{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:60px 24px;text-align:center;color:var(--ink-3)}
+.empty-view .big{font-size:40px}
+.empty-view .t1{font-size:var(--fs-4);color:var(--ink-2);font-weight:500}
+.empty-view .t2{font-size:var(--fs-2);line-height:1.8;max-width:420px}
+
+/* 总结视图 */
+.summary-box{font-size:var(--fs-3);line-height:1.75;white-space:pre-wrap;word-break:break-word;color:var(--ink)}
+.summary-box.empty{color:var(--ink-3);font-size:var(--fs-3)}
+.summary-meta{display:flex;gap:14px;margin-top:10px;font-size:var(--fs-2);color:var(--ink-3);font-variant-numeric:tabular-nums;flex-wrap:wrap}
+.summary-meta .err{color:var(--err)}
+.summary-error{margin-top:10px;padding:8px 12px;border-radius:8px;background:var(--err-soft);color:var(--err);font-size:var(--fs-2);line-height:1.5}
+
+/* 会话详情 */
+.session-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.session-head .s-title{font-size:var(--fs-4);font-weight:600;color:var(--ink)}
+.session-head .s-sub{font-size:var(--fs-2);color:var(--ink-3);font-variant-numeric:tabular-nums}
+
+/* 消息时间线 — 复刻 index.html 气泡视觉 */
+.timeline{padding:14px 16px;overflow-y:auto;flex:1}
+.timeline .empty{padding:32px 16px;text-align:center;color:var(--ink-3);font-size:var(--fs-2)}
+.msg{display:flex;gap:10px;margin-bottom:14px}
+.msg-avatar{width:32px;height:32px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:var(--fs-4);flex-shrink:0;font-weight:600;border:1.5px solid currentColor;background:var(--surface)}
+.msg-body{flex:1;min-width:0}
+.msg-meta{display:flex;align-items:center;gap:8px;margin-bottom:3px}
+.msg-sender{font-weight:600;font-size:var(--fs-2)}
+.msg-round{font-size:var(--fs-2);color:var(--accent);font-family:var(--mono)}
+.msg-time{font-size:var(--fs-2);color:var(--ink-3);font-family:var(--mono);font-variant-numeric:tabular-nums}
+.msg-content{font-size:var(--fs-3);line-height:1.65;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-bubble);padding:10px 14px;white-space:pre-wrap;word-break:break-word;overflow-x:auto}
+/* Markdown 适配：表格 / 标题 / 引用 / 分隔线 / 列表 / 链接 */
+.msg-content table{border-collapse:collapse;margin:6px 0;font-size:var(--fs-2);width:100%}
+.msg-content table td{border:1px solid var(--line);padding:4px 8px;vertical-align:top}
+.msg-content h3,.msg-content h4,.msg-content h5,.msg-content h6{font-size:var(--fs-3);font-weight:600;margin:8px 0 4px}
+.msg-content blockquote{border-left:3px solid var(--line);margin:6px 0;padding:2px 10px;color:var(--ink-2)}
+.msg-content hr{border:none;border-top:1px solid var(--line);margin:8px 0}
+.msg-content ol,.msg-content ul{margin:4px 0;padding-left:22px}
+.msg-content li{margin:2px 0}
+.msg-content del{opacity:.6}
+.msg-content a{color:var(--accent)}
+.msg.user-msg .msg-content a{color:#A5B4FC}
+.msg.user-msg .msg-content table td{border-color:rgba(255,255,255,.16)}
+.msg.user-msg .msg-content blockquote{border-left-color:rgba(255,255,255,.25);color:rgba(255,255,255,.75)}
+.msg.user-msg .msg-content hr{border-top-color:rgba(255,255,255,.16)}
+.msg.user-msg{flex-direction:row-reverse}
+.msg.user-msg .msg-meta{flex-direction:row-reverse}
+.msg.user-msg .msg-content{background:var(--ink);border-color:var(--ink);color:#FFFFFF}
+.round-divider{display:flex;align-items:center;gap:10px;margin:16px 0;color:var(--ink-3);font-size:var(--fs-2)}
+.round-divider::before,.round-divider::after{content:"";flex:1;height:1px;background:var(--line)}
+.overflow-note{padding:6px 16px;background:var(--warn-soft);color:var(--warn);font-size:var(--fs-2);text-align:center}
+
+/* spinner */
+.spinner{width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:kb-spin .7s linear infinite;display:inline-block;vertical-align:-2px}
+@keyframes kb-spin{to{transform:rotate(360deg)}}
+
+</style>
+<link rel="stylesheet" href="/web/design-system.css">
+<script src="/web/common.js"></script>
+</head>
+<body>
+
+<div id="toastContainer" aria-live="polite" aria-atomic="true"></div>
+
+<div class="top">
+  <h1>知识库</h1>
+  <div class="links">
+    <a href="/" class="nav-home">返回群聊</a>
+    <input class="more-toggle sr-only" type="checkbox" id="moreToggleKb" aria-label="展开更多导航">
+    <label class="more-label" for="moreToggleKb">更多</label>
+    <div class="top-extra">
+      <div class="search">
+        <input id="searchInput" type="text" placeholder="搜索历史对话…（回车）">
+        <button id="searchBtn" title="搜索">搜索</button>
+      </div>
+      <a href="/kb" aria-current="page">知识库</a>
+      <a href="/dashboard">监控</a>
+      <a href="/admin">后台管理</a>
+      <select id="exportAllFmt" title="导出格式" style="font-size:var(--fs-2);padding:4px 6px;border-radius:6px;border:1px solid var(--line,#ddd);background:transparent;color:inherit">
+        <option value="docx">Word</option>
+        <option value="md">Markdown</option>
+      </select>
+      <button class="btn btn-ghost btn-sm" id="exportAllBtn" title="导出全部已生成的知识库条目">导出知识库</button>
+    </div>
+  </div>
+</div>
+
+<div class="kb-main">
+  <!-- B1 · N-05：真实数据态长页返回顶部（原生锚点，无新增业务逻辑） -->
+  <a class="back-top" href="#" aria-label="返回顶部" title="返回顶部"><svg class="icon-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"></path></svg></a>
+  <!-- 左：会话列表（可勾选） -->
+  <div class="kb-side card">
+    <div class="card-hd">全部会话
+      <span class="count" id="sessionCount">—</span>
+      <button class="btn btn-ghost btn-sm" id="selectAllBtn" style="margin-left:8px">全选</button>
+      <button class="btn btn-pri btn-sm" id="summarizeSelectionBtn" disabled>生成所选会话总结</button>
+    </div>
+    <div class="search-note" id="searchNote"></div>
+    <div class="session-list" id="sessionList">
+      <div class="empty">加载中…</div>
+    </div>
+  </div>
+
+  <!-- 右：空态 / 会话详情 / 所选总结 三态视图 -->
+  <div class="kb-detail">
+    <!-- 空态：未打开会话、未生成总结 -->
+    <div class="card" id="emptyView">
+      <div class="empty-view" role="status" aria-live="polite">
+        <svg class="empty-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6.5A1.5 1.5 0 0 1 5.5 5H10l2 2h6.5A1.5 1.5 0 0 1 20 8.5v9A1.5 1.5 0 0 1 18.5 19h-13A1.5 1.5 0 0 1 4 17.5z"></path><path d="M8 12h8M8 15h5"></path></svg>
+        <p class="visually-hidden">知识库当前没有内容</p>
+        <div class="t1">知识库按会话归档讨论记录，可检索、导出与生成总结</div>
+        <button type="button" class="empty-action" onclick="document.querySelector('#sessionList .session-row')?.click()">从左侧选一个会话</button>
+        <div class="t2">支持按关键词搜索 · 可勾选多条会话批量生成总结</div>
+      </div>
+    </div>
+
+    <!-- 会话详情视图 -->
+    <div class="card" id="sessionCard" style="display:none">
+      <div class="card-hd">会话详情</div>
+      <div class="card-bd">
+        <div class="session-head">
+          <span class="s-title" id="sTitle">—</span>
+          <span class="s-sub" id="sSub"></span>
+        </div>
+      </div>
+      <div class="overflow-note" id="overflowNote" style="display:none">该会话消息超过 1000 条，仅展示最近 1000 条</div>
+      <div class="timeline" id="timeline">
+        <div class="empty">加载中…</div>
+      </div>
+    </div>
+
+    <!-- 所选会话总结视图 -->
+    <div class="card" id="selectionCard" style="display:none">
+      <div class="card-hd">所选会话总结 <span style="font-weight:400;color:var(--ink-3);font-size:var(--fs-2)" id="selectionHint"></span></div>
+      <div class="card-bd" style="flex:1;display:flex;flex-direction:column">
+        <div class="summary-box empty" id="selectionSummary">加载中…</div>
+        <div class="summary-error" id="selectionError" style="display:none"></div>
+        <div class="summary-meta" id="selectionMeta" style="display:none"></div>
+        <div class="btns" style="margin-top:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <button class="btn btn-pri btn-sm" id="selectionSummarizeBtn">重新生成</button>
+          <button class="btn btn-ghost btn-sm" id="exportCurWordBtn" style="display:none">导出本条 Word</button>
+          <button class="btn btn-ghost btn-sm" id="exportCurMdBtn" style="display:none">导出本条 MD</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══ 工具（与 index.html 同款） ═══
+// 第十轮 UX 修复（甲-2）：与后端 knowledge.KB_SELECTION_MAX_SESSIONS=60 保持一致
+/* B1 · N-03②：后端 display_name / backend_icon 携带 emoji，渲染层剥离。
+   图形位改由 design-system.css §18 的 16px 线性伪元素承担。 */
+const EMOJI_RE_KB = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{1F000}-\u{1F2FF}\u{2B00}-\u{2BFF}]/gu;
+const stripEmojiKb = s => String(s ?? '').replace(EMOJI_RE_KB, '').trim();
+
+const KB_MAX_SELECTION = 60;
+async function api(path, options = {}, timeoutMs = 15000, externalSignal = null) {
+  const token = sessionStorage.getItem('admin_token') || '';
+  const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+  if (token) headers['X-Admin-Token'] = token;
+  const ctrl = new AbortController();
+  if (externalSignal) externalSignal.addEventListener('abort', () => ctrl.abort());
+  const t = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(path, { ...options, headers, signal: ctrl.signal });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      // 第十轮 UX 修复（甲-2）：422 的 detail 是对象数组——此前直接拼进 Error 会显示
+      // 成 "[object Object]"，改为提取可读消息
+      const _d = body.detail;
+      const _msg = typeof _d === 'string' ? _d
+        : (Array.isArray(_d) && _d[0] && _d[0].msg) ? _d[0].msg
+        : (_d ? JSON.stringify(_d) : `HTTP ${res.status}`);
+      throw new Error(_msg);
+    }
+    return res.json();
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+/* escapeHtml/jsStr 已收敛至 /web/common.js（§七） */
+
+// Markdown 渲染（与 index.html 同款，本地实现零依赖）：围栏代码块 / 表格 / 标题 /
+// 有序+无序列表 / 引用块 / 分隔线 / 加粗 / 斜体 / 删除线 / 行内代码 / 链接。
+// 安全顺序：先提取代码占位 整体转义 块级结构 内联装饰 还原占位。
+function renderMarkdown(text) {
+  const raw = String(text || '');
+  const blocks = [];      // 围栏代码块
+  const inlineCodes = []; // 行内代码
+  let html = raw.replace(/```([\w+-]*)\n?([\s\S]*?)```|~~~\n?([\s\S]*?)~~~/g, (m, lang, code1, code2) => {
+    const code = code1 !== undefined ? code1 : code2;
+    blocks.push(`<pre><code>${escapeHtml((code || '').trim())}</code></pre>`);
+    return `\x00B${blocks.length - 1}\x00`;
+  });
+  html = escapeHtml(html);
+  html = html.replace(/&#96;([^&#96;\n]+)&#96;/g, (m, c) => {
+    inlineCodes.push(`<code>${c}</code>`);
+    return `\x00C${inlineCodes.length - 1}\x00`;
+  });
+  const lines = html.split('\n');
+  const out = [];
+  let inTable = false, inList = null, inQuote = false;
+  const closeTable = () => { if (inTable) { out.push('</tbody></table>'); inTable = false; } };
+  const closeList = () => { if (inList) { out.push(inList === 'ol' ? '</ol>' : '</ul>'); inList = null; } };
+  const closeQuote = () => { if (inQuote) { out.push('</blockquote>'); inQuote = false; } };
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (trimmed.startsWith('|') && trimmed.endsWith('|')) {
+      closeList(); closeQuote();
+      const cells = trimmed.slice(1, -1).split('|').map(c => c.trim());
+      if (cells.every(c => /^:?-{2,}:?$/.test(c))) continue;
+      if (!inTable) { out.push('<table><tbody>'); inTable = true; }
+      out.push('<tr>' + cells.map(c => `<td>${escapeHtml(c)}</td>`).join('') + '</tr>');
+      continue;
+    }
+    closeTable();
+    const h = trimmed.match(/^(#{1,6})\s+(.*)$/);
+    if (h) {
+      closeList(); closeQuote();
+      const level = Math.min(h[1].length + 2, 6);
+      out.push(`<h${level}>${h[2]}</h${level}>`);
+      continue;
+    }
+    if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
+      closeList(); closeQuote();
+      out.push('<hr>');
+      continue;
+    }
+    if (/^&gt;\s?/.test(line)) {
+      closeList();
+      if (!inQuote) { out.push('<blockquote>'); inQuote = true; }
+      out.push(line.replace(/^&gt;\s?/, ''));
+      continue;
+    }
+    closeQuote();
+    const ol = line.match(/^(\d+)[.、]\s+(.*)$/);
+    if (ol) {
+      if (inList !== 'ol') { closeList(); out.push('<ol>'); inList = 'ol'; }
+      out.push(`<li>${ol[2]}</li>`);
+      continue;
+    }
+    const ul = line.match(/^[-*•]\s+(.*)$/);
+    if (ul) {
+      if (inList !== 'ul') { closeList(); out.push('<ul>'); inList = 'ul'; }
+      out.push(`<li>${ul[1]}</li>`);
+      continue;
+    }
+    closeList();
+    out.push(line);
+  }
+  closeTable(); closeList(); closeQuote();
+  html = out.join('\n');
+  // 结构标签之间不留换行（.msg-content 是 pre-wrap，标签间换行会渲染成多余空行）
+  html = html.replace(/>\n</g, '><');
+  html = html.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+  html = html.replace(/(^|[\s(（【])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>');
+  html = html.replace(/~~([^~\n]+)~~/g, '<del>$1</del>');
+  html = html.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g,
+    (m, text, url) => {
+      // P2 修复：url 在函数开头已随整段 html 过了一遍 escapeHtml（:262），
+      // 此处再调一次会把 `&` 二次转义成 `&amp;amp;` 含查询参数的链接点开参数损坏。
+      // 保留引号替换作为纵深防御（escapeHtml 已把 `"` 转成 `&quot;`，此处实为 no-op）。
+      const safeUrl = url.replace(/"/g, '&quot;');
+      return `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer">${text}</a>`;
+    });
+  html = html.replace(/\x00B(\d+)\x00/g, (_, i) => blocks[+i]);
+  html = html.replace(/\x00C(\d+)\x00/g, (_, i) => inlineCodes[+i]);
+  return html;
+}
+
+function showToast(msg, type = 'ok') {
+  const container = document.getElementById('toastContainer');
+  while (container.children.length >= 3) container.firstChild.remove();
+  const t = document.createElement('div');
+  t.className = 'toast ' + type;
+  t.textContent = msg;
+  container.appendChild(t);
+  setTimeout(() => t.remove(), 4000);
+}
+
+function fmtTime(ts) {
+  if (!ts) return '';
+  const d = new Date(ts * 1000);
+  if (isNaN(d)) return '';
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+// 头像色白名单校验（与 index.html 审计修复#3 同款，服务端数据注入 style 前必须过白名单）
+function safeColor(raw) {
+  const hex6 = /^#[0-9a-fA-F]{3,8}$/.test(raw || '');
+  if (!hex6) return '#888';
+  if (raw.length === 4) return '#' + raw[1] + raw[1] + raw[2] + raw[2] + raw[3] + raw[3];
+  return raw;
+}
+
+// ═══ 状态 ═══
+let currentSid = null;
+let currentQ = '';
+let selected = new Set();   // 勾选中的会话 id
+let currentView = 'empty';  // empty | session | selection
+let allSelected = false;   // 第十轮 UX 修复（乙-8）：全选态随列表重绘重算
+let curSummaryIds = '';    // 第十轮 UX 修复（乙-8）：「当前所见的这份总结」的组合（导出按它走）
+let _sessionCache = { q: '', sessions: [], at: 0 }; // 侧栏列表缓存，供会话头信息复用
+
+// ═══ 视图切换 ═══
+function showView(view) {
+  currentView = view;
+  document.getElementById('emptyView').style.display = view === 'empty' ? 'flex' : 'none';
+  document.getElementById('sessionCard').style.display = view === 'session' ? 'flex' : 'none';
+  document.getElementById('selectionCard').style.display = view === 'selection' ? 'flex' : 'none';
+}
+
+// ═══ 会话列表 ═══
+// 2026-10-13（P1-59）：改前搜索与 15s 轮询共用唯一 _sessionAbort——轮询一来就
+// abort 掉用户正在进行的搜索，被 abort 的请求又把整表渲染成「加载失败：
+// The user aborted a request」。现在两者各持一个 AbortController，互不打断。
+let _sessionAbort = null;   // 搜索/用户点击触发的请求
+let _pollAbort = null;      // 15s 后台轮询
+async function loadSessions(q = '', opts = {}) {
+  currentQ = q;
+  const isPoll = !!(opts && opts.poll);
+  if (isPoll) {
+    if (_pollAbort) _pollAbort.abort();
+    _pollAbort = new AbortController();
+  } else {
+    if (_sessionAbort) _sessionAbort.abort();
+    _sessionAbort = new AbortController();
+  }
+  const _ctrl = isPoll ? _pollAbort : _sessionAbort;
+  const list = document.getElementById('sessionList');
+  const note = document.getElementById('searchNote');
+  // UX-9 修复：15s 轮询重绘前记录滚动位置，重建后恢复——
+  // 此前整表 innerHTML 重绘会把用户正在滚动/悬停的列表打断并弹回顶部
+  const prevScroll = list.scrollTop;
+  try {
+    const data = await api('/api/knowledge/sessions' + (q ? '?q=' + encodeURIComponent(q) : ''), {}, 15000, _ctrl.signal);
+    // 2026-10-13（P1-59）：轮询与搜索不再互相 abort 后，先到的旧响应可能晚于新搜索
+    // 返回——迟到的旧响应不得覆盖当前列表（q 与 currentQ 不一致即为过期）。
+    if (q !== currentQ) return;
+    const sessions = data.sessions || [];
+    _sessionCache = { q, sessions, at: Date.now() };
+    document.getElementById('sessionCount').textContent = sessions.length;
+    if (q) {
+      note.style.display = 'block';
+      note.textContent = `关键词「${q}」匹配 ${sessions.length} 个会话`;
+    } else {
+      note.style.display = 'none';
+    }
+    list.innerHTML = '';
+    if (!sessions.length) {
+      list.innerHTML = '<div class="empty">' + (q ? '没有匹配的会话' : '暂无会话') + '</div>';
+      return;
+    }
+    sessions.forEach(s => {
+      const row = document.createElement('div');
+      row.className = 'session-row'
+        + (s.id === currentSid ? ' active' : '')
+        + (selected.has(s.id) ? ' picked' : '');
+      row.dataset.sid = s.id;
+      row.setAttribute('role', 'button');
+      row.setAttribute('tabindex', '0');
+      row.setAttribute('aria-label', `打开会话 ${s.name || s.id.slice(0, 8)}`);
+      const running = s.run_status === 'running';
+      const badge = running ? '<span class="tag tag-off">运行中</span>' : '';
+      row.innerHTML = `
+        <div class="s-row-main">
+          <input type="checkbox" class="s-check" ${selected.has(s.id) ? 'checked' : ''} title="勾选后可与其它会话一起总结">
+          <div class="s-info">
+            <div class="s-name"><span>${escapeHtml(s.name || s.id.slice(0, 8))}</span>${badge}</div>
+            <div class="s-meta">
+              <span class="dot ${running ? 'running' : ''}"></span>
+              ${fmtTime(s.created_at)} · ${s.msg_count} 条
+            </div>
+          </div>
+        </div>`;
+      // 勾选框：只切换勾选，不打开会话
+      row.querySelector('.s-check').addEventListener('click', e => {
+        e.stopPropagation();
+        toggleSelect(s.id);
+      });
+      row.addEventListener('click', () => openSession(s.id));
+      row.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          openSession(s.id);
+        }
+      });
+      list.appendChild(row);
+    });
+    // 第十轮 UX 修复（乙-8）：全选态按「当前列表是否全部已选」重算——此前搜索/轮询
+    // 重绘后按钮残留「取消全选」但实际没选中任何东西
+    allSelected = sessions.length > 0 && sessions.every(s => selected.has(s.id));
+    const _saBtn = document.getElementById('selectAllBtn');
+    if (_saBtn) {
+      _saBtn.textContent = allSelected ? '取消全选' : '全选';
+      _saBtn.title = q ? '选中当前搜索结果中的所有会话' : '选中全部会话';
+    }
+    list.scrollTop = prevScroll;  // UX-9：恢复轮询前滚动位置
+  } catch (e) {
+    // 2026-10-13（P1-59）：改前把 abort 也当失败渲染（整表变成英文机器串
+    // 「The user aborted a request」）。主动取消不是错误，直接返回、保留现有列表。
+    if (e && e.name === 'AbortError') return;
+    // 2026-10-13（P1-59）：过期请求的失败同样不得覆盖当前列表/搜索的渲染结果。
+    if (q !== currentQ) return;
+    list.innerHTML = `<div class="empty">加载失败：${escapeHtml(e.message)}</div>`;
+  }
+}
+
+function toggleSelect(sid) {
+  if (selected.has(sid)) selected.delete(sid);
+  else selected.add(sid);
+  // 刷新勾选样式
+  document.querySelectorAll('.session-row').forEach(row => {
+    const checked = selected.has(row.dataset.sid);
+    row.classList.toggle('picked', checked);
+    const cb = row.querySelector('.s-check');
+    if (cb) cb.checked = checked;
+  });
+  // 第十轮 UX 修复（乙-8）：勾选变化只提示、不切视图（见下方两处）
+  if (currentView === 'selection') {
+    const _h = document.getElementById('selectionHint');
+    if (_h) _h.textContent = '勾选已变化——点「重新生成」按新勾选更新';
+  }
+  updateSelectionUI();
+}
+
+function selectAll(sel) {
+  document.querySelectorAll('.session-row').forEach(row => {
+    if (sel) selected.add(row.dataset.sid);
+    else selected.delete(row.dataset.sid);
+  });
+  document.querySelectorAll('.session-row').forEach(row => {
+    const checked = selected.has(row.dataset.sid);
+    row.classList.toggle('picked', checked);
+    const cb = row.querySelector('.s-check');
+    if (cb) cb.checked = checked;
+  });
+  // 第十轮 UX 修复（乙-8）：勾选变化不再强行切走视图（读总结时手滑点一下勾选框
+  // 会被弹回会话详情）；只在总结视图内提示，导出仍按「当前这份总结」走
+  if (currentView === 'selection') {
+    const _h = document.getElementById('selectionHint');
+    if (_h) _h.textContent = '勾选已变化——点「重新生成」按新勾选更新';
+  }
+  updateSelectionUI();
+}
+
+function updateSelectionUI() {
+  const n = selected.size;
+  const btn = document.getElementById('summarizeSelectionBtn');
+  btn.disabled = n === 0;
+  btn.textContent = n ? `生成所选会话总结（${n}）` : '生成所选会话总结';
+}
+
+// ═══ 上次总结缓存（2026-10-03 用户需求）═══
+// 打开知识库页时自动回读最近一次生成的总结并恢复其勾选——此前每次进页面
+// 都从零开始，想再看一眼上次的结论必须重新记起勾了哪些会话（或再烧一次 LLM）。
+// 数据源就是 kb_summaries（零 LLM）；会话被删时只恢复仍存在的勾选并如实标注。
+async function loadLastSummary() {
+  // 用户已在操作（勾选过/看过会话）时不打扰
+  if (selected.size > 0 || currentView !== 'empty') return;
+  try {
+    const data = await api('/api/knowledge/summaries?limit=1');
+    const last = (data.summaries || [])[0];
+    if (!last || !last.summary) return;   // 没有历史总结 保持空视图
+    const sids = (last.session_ids || []).filter(Boolean);
+    const existing = new Set((_sessionCache.sessions || []).map(s => s.id));
+    const restored = sids.filter(id => existing.has(id));
+    restored.forEach(id => selected.add(id));
+    // 左侧勾选样式同步（与 toggleSelect 同款）
+    document.querySelectorAll('.session-row').forEach(row => {
+      const checked = selected.has(row.dataset.sid);
+      row.classList.toggle('picked', checked);
+      const cb = row.querySelector('.s-check');
+      if (cb) cb.checked = checked;
+    });
+    updateSelectionUI();
+    showView('selection');
+    const hint = document.getElementById('selectionHint');
+    if (hint) {
+      hint.textContent = restored.length === sids.length
+        ? '已恢复显示上次总结（勾选已还原，可「重新生成」）'
+        : `上次总结（部分会话已删除，已还原 ${restored.length}/${sids.length} 个勾选）`;
+    }
+    curSummaryIds = sids.join(',');   // 导出按「所见总结」的组合走
+    renderSummary(document.getElementById('selectionSummary'),
+                  document.getElementById('selectionMeta'),
+                  document.getElementById('selectionError'),
+                  document.getElementById('selectionSummarizeBtn'),
+                  last, '该组合还没有总结');
+    setCurExportVisible(true);
+  } catch (e) {
+    // 历史总结是增强信息：拉不到（如存储暂不可用）不影响本页主流程
+  }
+}
+
+// ═══ 会话详情 ═══
+async function openSession(sid) {
+  currentSid = sid;
+  document.querySelectorAll('.session-row').forEach(el =>
+    el.classList.toggle('active', el.dataset.sid === sid));
+  showView('session');
+  document.getElementById('sTitle').textContent = '加载中…';
+  document.getElementById('sSub').textContent = '';
+  document.getElementById('timeline').innerHTML = '<div class="empty"><span class="spinner"></span></div>';
+  document.getElementById('overflowNote').style.display = 'none';
+  await Promise.all([loadSessionHead(sid), loadMessages(sid)]);
+}
+
+async function loadSessionHead(sid) {
+  let s = (_sessionCache.sessions || []).find(x => x.id === sid);
+  // 缓存未命中或缓存较旧时回退到列表接口（仍只取一次用于头信息）
+  if (!s || Date.now() - _sessionCache.at > 30000) {
+    try {
+      const data = await api('/api/knowledge/sessions');
+      _sessionCache = { q: '', sessions: data.sessions || [], at: Date.now() };
+      s = (data.sessions || []).find(x => x.id === sid);
+    } catch (e) { /* 头信息非关键，忽略 */ }
+  }
+  if (!s) return;
+  document.getElementById('sTitle').textContent = s.name || sid.slice(0, 8);
+  document.getElementById('sSub').textContent =
+    `${fmtTime(s.created_at)} · ${s.msg_count} 条消息 · ${s.rounds} 轮`;
+}
+
+async function loadMessages(sid) {
+  const tl = document.getElementById('timeline');
+  try {
+    // 接口 offset=0 已改为返回最新 1000 条（服务端按窗口取数，不再全量回放），
+    // 无需二次请求（旧语义返回最旧一批时需按 offset 再补拉一次尾部）
+    const data = await api(`/api/sessions/${sid}/messages?limit=1000`);
+    if (currentSid !== sid) return;  // 快速切换保护
+    const msgs = data.messages || [];
+    if (data.total > 1000) {
+      const note = document.getElementById('overflowNote');
+      note.style.display = 'block';
+      note.textContent = `该会话共 ${data.total} 条消息，仅展示最近 1000 条`;
+    }
+    tl.innerHTML = '';
+    if (!msgs.length) {
+      tl.innerHTML = '<div class="empty">此会话还没有消息记录</div>';
+      return;
+    }
+    // C 轮 B5 · C-09：本轮实测 19087px / 21.2 屏 / 122 条时间线一次全量渲染。
+    // 首屏只渲染 PAGE 条，其余放进默认折叠的 .timeline-extra，由「展开剩余」
+    // 按钮一次性放出；保留全部消息与「第 N 轮」分隔，不删数据、不引入依赖。
+    const PAGE = 50;
+    const extra = document.createElement('div');
+    extra.className = 'timeline-extra';
+    extra.hidden = true;
+    let lastRound = null;
+    msgs.forEach((m, idx) => {
+      const target = idx < PAGE ? tl : extra;
+      if (m.round && m.round !== lastRound) {
+        lastRound = m.round;
+        const div = document.createElement('div');
+        div.className = 'round-divider';
+        div.textContent = `第 ${m.round} 轮`;
+        target.appendChild(div);
+      }
+      const isUser = m.speaker === 'user' || m.speaker === 'user_proxy';
+      const label = escapeHtml(stripEmojiKb(m.display_name || m.speaker || ''));
+      const color = safeColor(m.backend_color);
+      const msg = document.createElement('div');
+      msg.className = 'msg' + (isUser ? ' user-msg' : '');
+      msg.innerHTML = `
+        <div class="msg-avatar" style="color:${color}" aria-hidden="true"></div>
+        <div class="msg-body">
+          <div class="msg-meta">
+            <span class="msg-sender">${label}</span>
+            ${m.round ? `<span class="msg-round">#${escapeHtml(String(m.round))}</span>` : ''}
+            <span class="msg-time">${escapeHtml(m.time || '')}</span>
+          </div>
+          <div class="msg-content">${renderMarkdown(m.content)}</div>
+        </div>`;
+      target.appendChild(msg);
+    });
+    if (msgs.length > PAGE) {
+      tl.appendChild(extra);
+      const more = document.createElement('button');
+      more.type = 'button';
+      more.className = 'btn btn-ghost timeline-more';
+      more.textContent = `展开剩余 ${msgs.length - PAGE} 条消息`;
+      more.setAttribute('aria-expanded', 'false');
+      more.addEventListener('click', () => {
+        extra.hidden = false;
+        more.setAttribute('aria-expanded', 'true');
+        more.remove();
+      });
+      tl.appendChild(more);
+    }
+  } catch (e) {
+    // 2026-09-27 第五轮复审（排除#10 补修）：成功路径有快速切换守卫，
+    // catch 分支缺同款——A 会话失败回调会覆盖 B 已渲染的时间线
+    if (currentSid !== sid) return;
+    tl.innerHTML = `<div class="empty">消息加载失败：${escapeHtml(e.message)}</div>`;
+  }
+}
+
+// ═══ 所选会话总结 ═══
+function renderSummary(box, meta, errEl, btn, data, emptyText) {
+  if (errEl) errEl.style.display = 'none';
+  if (!data || data.status === 'none') {
+    box.textContent = emptyText;
+    box.classList.add('empty');
+    meta.style.display = 'none';
+    btn.disabled = false;
+    btn.innerHTML = '生成所选会话总结';
+    return;
+  }
+  const { status } = data;
+  if (status === 'running') {
+    box.textContent = '⏳ 正在生成，请稍候…';
+    box.classList.add('empty');
+    meta.style.display = 'none';
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span> 生成中…';
+    return;
+  }
+  if (status === 'failed') {
+    box.textContent = data.summary ? data.summary : '生成失败，无可用总结';
+    box.classList.remove('empty');
+    meta.style.display = 'none';
+    if (errEl) {
+      errEl.style.display = 'block';
+      errEl.textContent = `生成失败（${data.error_code || '未知错误'}）`;
+    }
+    btn.disabled = false;
+    btn.innerHTML = '重新生成';
+    return;
+  }
+  // done
+  box.textContent = data.summary || emptyText;
+  box.classList.remove('empty');
+  meta.style.display = 'flex';
+  meta.innerHTML = `
+    <span>${escapeHtml(data.model || '')}</span>
+    <span>输入 ${data.input_tokens || 0} / 输出 ${data.output_tokens || 0} tokens</span>
+    <span>覆盖 ${data.source_count || 0} 个会话</span>
+    <span>生成于 ${fmtTime(data.created_at)}</span>`;
+  btn.disabled = false;
+  btn.innerHTML = '重新生成';
+}
+
+// 2026-10-02 独立审查修复：后台「知识库导出」开关此前只在页面加载时把按钮
+// 隐藏一次——生成总结后的 setCurExportVisible(true) 用 display='' 清掉内联
+// 样式，按钮回落到 CSS 默认可见，开关被绕过。改为与开关共用一个状态源。
+let EXPORT_SWITCH_ON = true;   // 后台运行期开关（false=关，数据与接口不受影响）
+
+function setCurExportVisible(show) {
+  const ok = show && EXPORT_SWITCH_ON;
+  document.getElementById('exportCurWordBtn').style.display = ok ? '' : 'none';
+  document.getElementById('exportCurMdBtn').style.display = ok ? '' : 'none';
+}
+
+// 侧栏唯一总结按钮：展示已存总结，没有则现场生成
+async function showSelectionSummary(polling = false) {
+  if (!selected.size) {
+    showToast('请先在左侧勾选要一起总结的会话', 'err');
+    return;
+  }
+  // 第十轮 UX 修复（甲-2）：上限前置到客户端——此前 61+ 个勾选要打到后端才报错
+  if (selected.size > KB_MAX_SELECTION) {
+    showToast(`单次最多勾选 ${KB_MAX_SELECTION} 个会话`, 'err');
+    return;
+  }
+  const ids = [...selected].join(',');
+  // 2026-09-27 第六轮复审（P1-3）：3s 轮询重入时不得重放「切视图」副作用——
+  // 用户在生成期间点开别的会话会被每 3 秒强行弹回总结视图
+  if (!polling) {
+    showView('selection');
+    document.getElementById('selectionHint').textContent = `已勾选 ${selected.size} 个会话`;
+  }
+  const box = document.getElementById('selectionSummary');
+  const meta = document.getElementById('selectionMeta');
+  const errEl = document.getElementById('selectionError');
+  const btn = document.getElementById('selectionSummarizeBtn');
+  setCurExportVisible(false);
+  if (errEl) errEl.style.display = 'none';
+  try {
+    let data = await api('/api/knowledge/selection-summary?ids=' + encodeURIComponent(ids));
+    // 审计修复：勾选集合比较前先排序，同集合仅顺序不同不再误判为"已变化"
+    const sameSelection = () => [...selected].sort().join(',') === ids.split(',').sort().join(',');
+    if (!sameSelection()) {
+      // 勾选已变化，丢弃旧响应并提示
+      box.textContent = '已切换勾选，请重新生成';
+      box.classList.add('empty');
+      meta.style.display = 'none';
+      return;
+    }
+    if (data.status === 'running') {
+      // 已有正在运行的总结任务，避免重复触发，仅展示等待态
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner"></span> 生成中…';
+      box.textContent = '⏳ 正在生成，请稍候…';
+      box.classList.add('empty');
+      meta.style.display = 'none';
+      // 2026-09-27 第五轮复审（P1）：等待态此前无任何轮询——别的标签页/刷新
+      // 后按钮永久卡在「生成中…」。3s 重查一次（幂等：后端读到 running
+      // 不会重复触发），完成即渲染结果。
+      // 2026-09-27 第六轮复审（P1-3）：polling=true 不再切视图
+      setTimeout(() => showSelectionSummary(true), 3000);
+      return;
+    }
+    if (data.status !== 'done') {
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner"></span> 生成中…';
+      // 第十轮 UX 修复（甲-2）：总结是一次完整 LLM 调用（20-60s+）——此前吃 api()
+      // 默认 15s 超时，几乎必然假失败（英文 aborted），而后端其实还在继续跑
+      data = await api('/api/knowledge/summarize-selected', {
+        method: 'POST',
+        body: JSON.stringify({ session_ids: [...selected] }),
+      }, 300000);
+      if (!sameSelection()) {
+        // 勾选已变化：恢复按钮与摘要区域状态，避免永久停留在"生成中…"
+        btn.disabled = false;
+        btn.innerHTML = '重新生成';
+        box.textContent = '已切换勾选，请重新生成';
+        box.classList.add('empty');
+        meta.style.display = 'none';
+        return;
+      }
+      showToast('所选会话总结已生成并保存');
+    }
+    curSummaryIds = ids;  // 第十轮 UX 修复（乙-8）：记住「这份总结」的组合，导出按它走
+    renderSummary(box, meta, errEl, btn, data, '该组合还没有总结');
+    setCurExportVisible(data.status === 'done');
+  } catch (e) {
+    // 第十轮 UX 修复（甲-2）：超时/中断 ≠ 失败——后端仍在生成，别报英文机器串
+    const _aborted = e && (e.name === 'AbortError' || /abort/i.test(e.message || ''));
+    const _msg = _aborted ? '总结仍在生成中，稍后回到本页会自动显示结果' : `生成失败：${e.message}`;
+    box.textContent = _aborted ? '⏳ ' + _msg : _msg;
+    box.classList.add('empty');
+    meta.style.display = 'none';
+    if (errEl) { errEl.style.display = 'block'; errEl.textContent = _msg; }
+    btn.disabled = false;
+    btn.innerHTML = '重新生成';
+    if (_aborted) { showToast(_msg); } else { showToast(_msg, 'err'); }
+  }
+}
+
+// 重新生成（总结视图内）
+async function regenerateSelection() {
+  if (!selected.size) {
+    showToast('请先在左侧勾选要一起总结的会话', 'err');
+    return;
+  }
+  // 第十轮 UX 修复（甲-2）：上限前置（与 showSelectionSummary 同款）
+  if (selected.size > KB_MAX_SELECTION) {
+    showToast(`单次最多勾选 ${KB_MAX_SELECTION} 个会话`, 'err');
+    return;
+  }
+  const ids = [...selected].join(',');
+  const box = document.getElementById('selectionSummary');
+  const meta = document.getElementById('selectionMeta');
+  const errEl = document.getElementById('selectionError');
+  const btn = document.getElementById('selectionSummarizeBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> 生成中…';
+  try {
+    const data = await api('/api/knowledge/summarize-selected', {
+      method: 'POST',
+      body: JSON.stringify({ session_ids: [...selected], force: true }),  // 第十一轮（P3-10）：重新生成=强制
+    }, 300000);  // 第十轮 UX 修复（甲-2）：与 showSelectionSummary 同款长超时
+    // 审计修复：勾选集合比较前先排序（同集合仅顺序不同不算"已变化"）
+    if ([...selected].sort().join(',') !== ids.split(',').sort().join(',')) {
+      btn.disabled = false;
+      btn.innerHTML = '重新生成';
+      return;
+    }
+    curSummaryIds = ids;  // 第十轮 UX 修复（乙-8）：同上——导出按「所见总结」的组合走
+    renderSummary(box, meta, errEl, btn, data, '该组合还没有总结');
+    setCurExportVisible(data.status === 'done');
+    showToast('所选会话总结已生成并保存');
+  } catch (e) {
+    // 审计修复：失败不再递归重走完整流程（showSelectionSummary），直接恢复视图/按钮并提示
+    // 第十轮 UX 修复（甲-2）：超时/中断 ≠ 失败（后端仍在生成）
+    const _aborted = e && (e.name === 'AbortError' || /abort/i.test(e.message || ''));
+    const _msg = _aborted ? '总结仍在生成中，稍后回到本页会自动显示结果' : `生成失败：${e.message}`;
+    if (_aborted) { showToast(_msg); } else { showToast(_msg, 'err'); }
+    box.textContent = _aborted ? '⏳ ' + _msg : _msg;
+    box.classList.add('empty');
+    meta.style.display = 'none';
+    if (errEl) { errEl.style.display = 'block'; errEl.textContent = _msg; }
+    btn.disabled = false;
+    btn.innerHTML = '重新生成';
+  }
+}
+
+// ═══ 导出 ═══
+// 用 fetch + blob 下载：导出失败（如暂无已生成条目）时弹提示，
+// 而不是把 404 的 JSON 错误信息当成文件下载下来（打开即乱码）
+async function downloadExport(ids, fmt) {
+  try {
+    // 2026-10-02 独立审查修复：导出端点是 require_local_or_admin——非回环访问
+    // （反代/远程）必须携带 X-Admin-Token；同页其余请求都走 api() 自带令牌，
+    // 唯独此处裸 fetch，非本机场景下只有导出会 401。
+    const _tok = sessionStorage.getItem('admin_token') || '';
+    const res = await fetch('/api/knowledge/export?fmt=' + fmt
+      + (ids ? '&ids=' + encodeURIComponent(ids) : ''),
+      _tok ? { headers: { 'X-Admin-Token': _tok } } : undefined);
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      // 第十轮 UX 修复（甲-2）：422 的 detail 是对象数组——此前直接拼进 Error 会显示
+      // 成 "[object Object]"，改为提取可读消息
+      const _d = body.detail;
+      const _msg = typeof _d === 'string' ? _d
+        : (Array.isArray(_d) && _d[0] && _d[0].msg) ? _d[0].msg
+        : (_d ? JSON.stringify(_d) : `HTTP ${res.status}`);
+      throw new Error(_msg);
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    // 文件名优先取服务端 Content-Disposition（中文经 RFC 5987 编码）
+    const cd = res.headers.get('Content-Disposition') || '';
+    const m = cd.match(/filename\*=UTF-8''([^;]+)/);
+    let filename = fmt === 'docx' ? '知识库总结.docx' : '知识库总结.md';
+    if (m) {
+      try { filename = decodeURIComponent(m[1]); } catch (e) { /* 保留默认文件名 */ }
+    }
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (e) {
+    showToast(e.message || '导出失败', 'err');
+  }
+}
+
+function exportCurrent(fmt) {
+  // 第十轮 UX 修复（乙-8）：导出「当前所见的这份总结」对应的组合，而不是实时勾选集
+  // （勾选与视图脱钩后，按勾选集导出可能导出的是另一个组合）
+  const ids = curSummaryIds || [...selected].join(',');
+  if (!ids) {
+    showToast('请先勾选左侧的会话', 'err');
+    return;
+  }
+  downloadExport(ids, fmt);
+}
+
+// ═══ 初始化 ═══
+let _searchDebounceTimer = null;
+function doSearch(q) {
+  if (_searchDebounceTimer) clearTimeout(_searchDebounceTimer);
+  _searchDebounceTimer = setTimeout(() => loadSessions(q.trim()), 300);
+}
+document.getElementById('searchBtn').addEventListener('click', () => {
+  loadSessions(document.getElementById('searchInput').value.trim());
+});
+document.getElementById('searchInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') {
+    if (_searchDebounceTimer) clearTimeout(_searchDebounceTimer);
+    loadSessions(e.target.value.trim());
+  }
+});
+document.getElementById('searchInput').addEventListener('input', e => {
+  doSearch(e.target.value);
+});
+document.getElementById('summarizeSelectionBtn').addEventListener('click', showSelectionSummary);
+document.getElementById('selectionSummarizeBtn').addEventListener('click', regenerateSelection);
+// 第十轮 UX 修复（乙-8）：库级导出支持格式选择（此前写死 Word，与单条导出的双格式不一致）
+document.getElementById('exportAllBtn').addEventListener('click', () =>
+  downloadExport('', document.getElementById('exportAllFmt').value));
+
+// 导出入口双门控：后台「知识库导出」运行期开关（/api/client-display）+ 功能清单
+// kb_export（/api/features，打包裁剪）——任一关闭即隐藏导出入口，数据与接口不受影响。
+// 2026-10-04 补：此前只查运行期开关，被裁剪的副本仍会亮出点击即 404 的导出按钮。
+Promise.all([
+  fetch('/api/client-display').then(r => r.ok ? r.json() : null).catch(() => null),
+  fetch('/api/features').then(r => r.ok ? r.json() : null).catch(() => null),
+]).then(([cd, ft]) => {
+  const cdOff = !!(cd && cd.options && cd.options['知识库导出'] === false);
+  const ftOff = !!(ft && ft.features !== '__all__'
+    && !(ft.features || []).includes('kb_export'));
+  if (cdOff || ftOff) {
+    EXPORT_SWITCH_ON = false;   // 2026-10-02：同步状态源，后续 setCurExportVisible 不再放行
+    document.querySelectorAll('#exportAllBtn, #exportCurWordBtn, #exportCurMdBtn')
+      .forEach(b => { b.style.display = 'none'; });
+  }
+});
+document.getElementById('exportCurWordBtn').addEventListener('click', () => exportCurrent('docx'));
+document.getElementById('exportCurMdBtn').addEventListener('click', () => exportCurrent('md'));
+document.getElementById('selectAllBtn').addEventListener('click', () => {
+  allSelected = !allSelected;
+  selectAll(allSelected);
+  document.getElementById('selectAllBtn').textContent = allSelected ? '取消全选' : '全选';
+});
+
+showView('empty');
+// 2026-10-03 用户需求：先拉列表（恢复勾选要用 _sessionCache），再回读上次总结
+loadSessions().then(loadLastSummary);
+updateSelectionUI();
+// 轻量轮询：刷新列表徽章与运行状态（不打断当前选中与勾选）
+// 2026-10-13（P1-59）：轮询走独立 AbortController（opts.poll），不再打断用户搜索。
+let _kbRefreshTimer = setInterval(() => loadSessions(currentQ, { poll: true }), 15000);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    clearInterval(_kbRefreshTimer);
+  } else {
+    loadSessions(currentQ, { poll: true });
+    _kbRefreshTimer = setInterval(() => loadSessions(currentQ, { poll: true }), 15000);
+  }
+});
+</script>
+</body>
+</html>
