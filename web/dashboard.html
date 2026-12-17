@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>监控面板 — weidai-roundtable</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234B6270'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23FCFCFB'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/web/common.css">
+<style>
+/* ══════════════════════════════════════════
+   PAGE TOKENS — 核心色板见 common.css（审计#42）
+   ══════════════════════════════════════════ */
+:root {
+  --radius-lg: 12px;
+  --font-body: -apple-system, "SF Pro SC", "PingFang SC", "Segoe UI", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* ── 兼容别名：内联样式与 JS 引用的旧变量名，禁止删除 ── */
+  --text-primary: var(--ink);
+}
+body {
+  font-family: var(--font-body);
+  background: var(--bg);
+  color: var(--ink);
+  font-size:var(--fs-4);
+  line-height: 1.5;
+  min-height: 100vh;
+  padding: 24px;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Header */
+.header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  border-radius: var(--radius-sm);
+  text-decoration: none;
+  font-size:var(--fs-2);
+  transition: all .13s ease;
+}
+.back-link:hover { border-color: #C9CDD4; background: var(--bg); }
+.header h1 { font-size:var(--fs-5); font-weight: 600; letter-spacing: -0.02em; }
+.header h1 span { color: var(--accent); }
+.refresh-badge {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size:var(--fs-2);
+  color: var(--ink-3);
+  margin-left: auto;
+}
+.refresh-dot {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: var(--ok);
+  animation: pulse-dot 2s ease infinite;
+}
+.refresh-dot.error { background: var(--err); animation: none; }
+
+/* 指标卡片 — 大数字等宽，小灰标题 */
+.stats-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.stat-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 16px 18px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  transition: transform .13s ease, box-shadow .13s ease, border-color .13s ease;
+}
+.stat-card:hover { transform: translateY(-1px); box-shadow: var(--shadow-pop); }
+.stat-card .stat-icon {
+  width: 40px; height: 40px;
+  border-radius: var(--radius-md);
+  display: flex; align-items: center; justify-content: center;
+  font-size:var(--fs-5);
+  background: var(--accent-soft);
+}
+.stat-card .stat-number {
+  font-size: 28px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  color: var(--ink);
+}
+.stat-card .stat-number.accent { color: var(--accent); }
+.stat-card .stat-number.cyan { color: var(--accent); } /* 审计#6：消息总数用强调色 */
+.stat-card .stat-number.teal { color: var(--ok); }    /* 审计#6：Token 总量用成功绿 */
+.stat-card .stat-number.rose { color: var(--warn); }
+/* 告警大数字可点击，滚动到下方告警列表 */
+.stat-card.clickable { cursor: pointer; }
+.stat-card.clickable:hover { border-color: var(--accent); }
+.stat-card .stat-label {
+  font-size:var(--fs-2);
+  color: var(--ink-3);
+  margin-top: 3px;
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+  font-weight: 600;
+}
+
+/* Grid */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 14px;
+}
+
+/* Card */
+.card {
+  /* V21：与其余三页同一令牌（common.css 提供卡片基础，此处只加内容内边距） */
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: var(--space-lg);
+  box-shadow: var(--shadow-sm);
+  transition: transform .13s ease, box-shadow .13s ease, border-color .13s ease;
+}
+.card:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-pop);
+  border-color: var(--line);
+}
+.card-title {
+  font-size:var(--fs-2);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+  color: var(--ink-3);
+  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Table */
+.table-wrapper { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size:var(--fs-2); }
+th, td {
+  padding: 8px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+th {
+  color: var(--ink-3);
+  font-weight: 600;
+  font-size:var(--fs-2);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+tbody tr:last-child td { border-bottom: none; }
+td { color: var(--ink-2); }
+td.ok { color: var(--ok); }
+td.err { color: var(--err); }
+td.warn { color: var(--warn); }
+td.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+/* Data rows */
+.data-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+  font-size:var(--fs-3);
+}
+.data-row:last-child { border-bottom: none; }
+.data-key { color: var(--ink-2); font-size:var(--fs-2); }
+.data-val {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  font-family: var(--font-mono);
+  font-size:var(--fs-2);
+  color: var(--ink);
+}
+.data-val.accent { color: var(--accent); }
+.data-val.teal { color: var(--ok); }
+.data-val.red { color: var(--err); }
+
+/* Session item */
+.session-entry { padding: 9px 0; border-bottom: 1px solid var(--line); }
+.session-entry:last-child { border-bottom: none; }
+.session-entry .s-name {
+  font-weight: 500;
+  font-size:var(--fs-3);
+  display: flex;
+  justify-content: space-between;
+}
+.session-entry .s-backend {
+  font-size:var(--fs-2);
+  font-family: var(--font-mono);
+  color: var(--accent);
+}
+.session-entry .s-meta {
+  font-size:var(--fs-2);
+  color: var(--ink-3);
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 告警 — 按级别左侧 3px 色条 */
+.alert-entry {
+  padding: 8px 10px;
+  border-radius: 6px;
+  margin-bottom: 6px;
+  border-left: 3px solid var(--line);
+  font-size:var(--fs-2);
+  background: var(--bg);
+}
+.alert-entry.critical { background: var(--err-soft); border-left-color: var(--err); }
+.alert-entry.warning { background: var(--warn-soft); border-left-color: var(--warn); }
+.alert-entry .a-title { font-weight: 600; }
+.alert-entry.critical .a-title { color: var(--err); }
+.alert-entry.warning .a-title { color: var(--warn); }
+.alert-entry .a-detail { color: var(--ink-2); font-size:var(--fs-2); margin-top: 2px; }
+.alert-entry .a-time { font-size:var(--fs-2); color: var(--ink-3); font-family: var(--font-mono); font-variant-numeric: tabular-nums; margin-top: 2px; }
+.no-alerts { color: var(--ok); font-size:var(--fs-3); }
+
+/* Empty */
+.empty-text { color: var(--ink-3); font-size:var(--fs-3); text-align: center; padding: 20px; }
+
+/* Error banner — 克制浅色警示条 */
+.error-banner {
+  background: var(--err-soft);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--err);
+  color: var(--err);
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  margin-bottom: 16px;
+  font-size:var(--fs-3);
+  display: none;
+}
+.error-banner.visible { display: block; }
+
+@keyframes pulse-dot { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+/* V11：减弱动效偏好已上移至 common.css 统一实现（含 iteration-count） */
+/* V19：768 与其余三页的 900 对齐（dashboard 的统计卡已用 auto-fit 自适应） */
+@media (max-width: 900px) {
+  body { padding: 12px; }
+  .stats-row { grid-template-columns: repeat(2, 1fr); }
+  .grid { grid-template-columns: 1fr; }
+}
+
+
+.copyright { color: var(--ink-3); text-decoration: none; font-size:var(--fs-2); letter-spacing: .02em; transition: color .13s ease; }
+.copyright:hover { color: var(--accent); }
+</style>
+<link rel="stylesheet" href="/web/design-system.css">
+<script src="/web/common.js"></script>
+</head>
+<body class="locked">
+
+<div id="authGate" class="auth-gate">
+  <div class="auth-card">
+    <div class="auth-title">监控面板</div>
+    <div class="auth-sub">请输入管理密码以查看运行数据</div>
+    <form id="authForm" class="form-col">
+      <label for="authToken" class="label-hint">管理密码</label>
+      <input id="authToken" type="password" autocomplete="current-password" placeholder="" required>
+      <button type="submit" id="authSubmit">进入</button>
+    </form>
+    <div id="authMsg" class="auth-msg"></div>
+  </div>
+</div>
+
+<div class="header">
+  <a href="/" class="nav-home back-link">返回群聊</a>
+  <h1><span>监控</span>面板</h1>
+  <input class="more-toggle sr-only" type="checkbox" id="moreToggleDash" aria-label="展开更多导航" aria-expanded="false">
+  <label class="more-label" for="moreToggleDash">更多</label>
+  <div class="top-extra">
+    <a href="/kb" class="nav-link">知识库</a>
+    <a href="/dashboard" class="nav-link" aria-current="page">监控</a>
+    <a href="/admin" class="nav-link">后台管理</a>
+    <div class="refresh-badge">
+      <span class="refresh-dot" id="refreshDot"></span>
+      <span id="refreshText">自动刷新中</span>
+      <button id="btnRefreshNow" type="button" title="立即刷新" class="transparent-btn ml-8 fs-2 color-txt3">刷新</button>
+    </div>
+  </div>
+</div>
+
+<div class="error-banner" id="errorBanner"></div>
+
+<!-- Stats Row -->
+<div class="stats-row" id="statsRow">
+  <div class="stat-card"><div><div class="stat-number accent" id="statSessions">-</div><div class="stat-label">活跃会话</div></div></div>
+  <div class="stat-card"><div><div class="stat-number cyan" id="statMessages">-</div><div class="stat-label">消息总数</div></div></div>
+  <div class="stat-card"><div><div class="stat-number teal" id="statTokens">-</div><div class="stat-label">Token 总量</div></div></div>
+  <!-- 告警数字卡片可点击，定位到下方告警列表 -->
+  <div class="stat-card clickable" id="alertStatCard" role="link" tabindex="0" aria-label="查看活跃告警列表">
+    <div><div class="stat-number rose" id="statAlerts">-</div><div class="stat-label">活跃告警</div></div>
+  </div>
+</div>
+
+<!-- Grid -->
+<div class="grid">
+  <div class="card">
+    <div class="card-title">API 依赖状态</div>
+    <div class="table-wrapper">
+      <table>
+        <thead>
+          <tr><th scope="col">后端</th><th scope="col">调用</th><th scope="col">成功</th><th scope="col">错误</th><th scope="col">限流</th><th scope="col">超时</th><th scope="col">延迟</th></tr>
+        </thead>
+        <tbody id="apiTableBody">
+          <tr><td colspan="7" class="empty-text">加载中...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">会话列表</div>
+    <div id="sessionListPanel"><div class="empty-text">加载中...</div></div>
+  </div>
+
+  <div class="card" id="alertCard">
+    <div class="card-title">活跃告警</div>
+    <div id="alertListPanel"><div class="empty-text">加载中...</div></div>
+  </div>
+
+  <!-- N12：异常明细（anomaly_log）—— 与「活跃告警」互补
+       告警是平台级（有 code / 解决状态 / critical 外发），异常是会话语义逐条明细 -->
+  <div class="card" id="anomalyCard">
+    <div class="card-title">最近异常明细</div>
+    <div id="anomalyListPanel"><div class="empty-text">加载中...</div></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">系统信息</div>
+    <div id="systemPanel"><div class="empty-text">加载中...</div></div>
+  </div>
+</div>
+
+<script>
+/* escapeHtml/jsStr 已收敛至 /web/common.js（§七） */
+
+function fmtNum(n) {
+  return (n || 0).toLocaleString();
+}
+
+function fmtTime(ts) {
+  if (!ts) return '-';
+  try {
+    return new Date(ts * 1000).toLocaleString('zh-CN');
+  } catch(e) { return '-'; }
+}
+
+function fmtTimeShort(ts) {
+  if (!ts) return '-';
+  try {
+    return new Date(ts * 1000).toLocaleTimeString('zh-CN');
+  } catch(e) { return '-'; }
+}
+
+let lastData = null;
+let lastSessions = null;
+
+// N12 修复：本页此前**从不带令牌**，而 /api/snapshot 对匿名调用者剥掉了
+// active_alerts 等字段（routers/chat.py 的 snapshot 分支）——于是「活跃告警」
+// 卡片永远显示「无告警」，是一张假空态。此处复用后台同一份令牌（同源
+// sessionStorage 的 admin_token，由 admin 页登录后写入），有才带上。
+const ADMIN_TOKEN_KEY = 'admin_token';
+// 改前请求前读 `sessionStorage || localStorage`，而顶栏输入框
+// （:617 附近）只回填 sessionStorage——localStorage 里的旧令牌在生效却看不见
+// 也清不掉，等于留了一条持久化凭据读取面（admin.html:898-899 已明确只放
+// sessionStorage）。这里改为一次性迁移：启动时把 localStorage 旧值搬进
+// sessionStorage 并 removeItem（无论 sessionStorage 是否已有值，旧值都清掉）
+// 此后只认 sessionStorage。
+let _legacyTokenMigrated = false;
+function _migrateLegacyToken() {
+  try {
+    const legacy = localStorage.getItem(ADMIN_TOKEN_KEY);
+    if (!legacy) return '';
+    localStorage.removeItem(ADMIN_TOKEN_KEY);
+    if (!sessionStorage.getItem(ADMIN_TOKEN_KEY)) {
+      sessionStorage.setItem(ADMIN_TOKEN_KEY, legacy);
+      return legacy;
+    }
+    return '';// sessionStorage 已有更新的值：旧值只清理，不回填
+  } catch (e) { return ''; }
+}
+function _authHeaders() {
+  try {
+ // 一次性迁移（避免每次请求都读 localStorage）；之后只看 sessionStorage。
+    if (!_legacyTokenMigrated) { _legacyTokenMigrated = true; _migrateLegacyToken(); }
+    const tk = sessionStorage.getItem(ADMIN_TOKEN_KEY) || '';
+    return tk ? { 'X-Admin-Token': tk } : {};
+  } catch (e) { return {}; }
+}
+
+async function fetchWithTimeout(url, options = {}, timeoutMs = 15000) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, {
+      ...options,
+      headers: { ..._authHeaders(), ...(options.headers || {}) },
+      signal: ctrl.signal,
+    });
+    return res;
+  } catch (e) {
+    if (e.name === 'AbortError') {
+      const err = new Error('请求超时');
+      err.status = 408;
+      throw err;
+    }
+ // 网络层失败也挂 status（0=未拿到响应），调用方统一按
+ // err.status 判定，不再靠 e.message 里是否含 '500' 猜状态码。
+    if (e && (e.status === undefined || e.status === null)) {
+      try { e.status = 0; } catch (err2) { /* 只读错误对象，忽略 */ }
+    }
+    throw e;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+let _modelIdentitiesCache = null;
+let _modelIdentitiesCacheAt = 0;
+const MODEL_IDENTITIES_TTL = 60000;
+async function getModelIdentities() {
+  const now = Date.now();
+  if (_modelIdentitiesCache && now - _modelIdentitiesCacheAt < MODEL_IDENTITIES_TTL) {
+    return _modelIdentitiesCache;
+  }
+  try {
+    const res = await fetchWithTimeout('/api/model-identities', {}, 10000);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    _modelIdentitiesCache = data;
+    _modelIdentitiesCacheAt = now;
+    return data;
+  } catch (e) {
+    _modelIdentitiesCache = null;
+    _modelIdentitiesCacheAt = 0;
+    throw e;
+  }
+}
+
+async function loadData() {
+  const dot = document.getElementById('refreshDot');
+  const text = document.getElementById('refreshText');
+  const banner = document.getElementById('errorBanner');
+
+ // 区分「取数失败」与「取数成功但渲染失败」——改前渲染抛错
+ // 也走同一个 catch，横幅把渲染 bug 报成「连接失败」。
+  let _dataLoaded = false;
+  try {
+    const [snapRes, sessRes] = await Promise.all([
+      fetchWithTimeout('/api/snapshot'),
+      fetchWithTimeout('/api/sessions'),
+    ]);
+ // 非 2xx 直接抛错走错误横幅，不把错误响应体当数据渲染
+ // 抛出的错误带上 status，供 catch 按状态码判断（不再猜字符串）。
+    if (!snapRes.ok) { const err = new Error('快照接口 HTTP ' + snapRes.status); err.status = snapRes.status; throw err; }
+    if (!sessRes.ok) { const err = new Error('会话接口 HTTP ' + sessRes.status); err.status = sessRes.status; throw err; }
+    const snapshot = await snapRes.json();
+    const sessions = await sessRes.json();
+    lastData = snapshot;
+    lastSessions = sessions;
+    _dataLoaded = true;
+    dot.className = 'refresh-dot';
+    text.textContent = '自动刷新中';
+    banner.classList.remove('visible');
+    await renderAll(snapshot, sessions);
+  } catch (e) {
+    dot.className = 'refresh-dot error';
+ // 改前用 `e.message.includes('500')` 字符串判状态码；改判
+ // e.status（fetchWithTimeout / 非 2xx 分支均已挂 status）。
+    const isTimeout = e.status === 408 || e.message === '请求超时';
+    const is500 = typeof e.status === 'number' && e.status >= 500;
+    let detail;
+    if (_dataLoaded) detail = '页面渲染失败（数据已取到）：' + (e.message || '未知错误');
+    else if (isTimeout) detail = '请求超时，请检查网络或服务状态';
+    else if (is500) detail = '服务端内部错误（500），请查看后端日志';
+    else detail = '数据加载失败：' + (e.message || '未知错误');
+ // 显示缓存数据时必须明确标注（此前卡片仍全绿，只有横幅小字）
+    text.textContent = _dataLoaded
+      ? '渲染失败'
+      : ((lastData && lastSessions) ? '连接失败（显示缓存数据）' : '连接失败');
+    banner.textContent = detail + ((!_dataLoaded && lastData && lastSessions) ? '（显示缓存数据）' : '');
+    banner.classList.add('visible');
+    if (lastData && lastSessions) {
+ // 改前这里直接再 await renderAll(...)——渲染本身抛错时
+ // 会在 catch 块里二次抛出，逸出成未捕获 rejection。单独 try 包裹并提示「渲染失败」。
+      try {
+        await renderAll(lastData, lastSessions);
+      } catch (re) {
+        console.error('renderAll(缓存数据) 失败:', re);
+        banner.textContent = '渲染失败：' + (re.message || '页面渲染异常') + '（数据已取到）';
+        banner.classList.add('visible');
+      }
+    } else {
+ // 首次加载失败且无缓存：显示失败占位。
+ // 此前漏了异常明细/系统信息两卡
+ // 它们永久停在「加载中…」
+      document.getElementById('apiTableBody').innerHTML = '<tr><td colspan="7" class="empty-text">数据加载失败</td></tr>';
+      document.getElementById('sessionListPanel').innerHTML = '<div class="empty-text">数据加载失败</div>';
+      document.getElementById('alertListPanel').innerHTML = '<div class="empty-text">数据加载失败</div>';
+      const _an2 = document.getElementById('anomalyListPanel');
+      if (_an2) _an2.innerHTML = '<div class="empty-text">数据加载失败</div>';
+      const _sp = document.getElementById('systemPanel');
+      if (_sp) _sp.innerHTML = '<div class="empty-text">数据加载失败</div>';
+    }
+  }
+}
+
+async function renderAll(d, sessions) {
+ // Stats
+  document.getElementById('statSessions').textContent = fmtNum(d.active_sessions ?? 0);
+  document.getElementById('statMessages').textContent = fmtNum(d.total_messages);
+  const totalTok = (d.total_tokens?.input || 0) + (d.total_tokens?.output || 0);
+  document.getElementById('statTokens').textContent = fmtNum(totalTok);
+  document.getElementById('statAlerts').textContent =
+    ('active_alerts' in d) ? (d.active_alerts || []).length : '—';
+ // 匿名快照不含 active_alerts/api_status 等
+ // 字段——此前把「没字段」渲染成「无告警」的全绿假空态。缺字段时明确告知
+  const _needAuth = !('active_alerts' in d) || !('api_status' in d);
+  if (_needAuth) {
+ // 原引导「去后台登录后从后台重新进入本页」怎么点都拿不到
+ // 令牌（sessionStorage 不跨新标签页）——改为指向本页顶栏的令牌输入框
+    const _warn = '<div class="empty-text color-warn">未携带管理令牌：此卡不可见。可在本页顶栏「管理令牌」框内填入（与后台 ADMIN_TOKEN 相同）后点 刷新</div>';
+    document.getElementById('alertListPanel').innerHTML = _warn;
+    document.getElementById('apiTableBody').innerHTML =
+      '<tr><td class="empty-text color-warn" colspan="7">未携带管理令牌：API 依赖状态不可见</td></tr>';
+    const _an = document.getElementById('anomalyListPanel');
+    if (_an) _an.innerHTML = _warn;
+  }
+
+ // API Table
+  const apiBody = document.getElementById('apiTableBody');
+  const apis = d.api_status || [];
+  if (_needAuth) {
+ // 已在上方渲染「需管理令牌」占位，跳过
+  } else if (!apis.length) {
+    apiBody.innerHTML = '<tr><td colspan="7" class="empty-text">暂无数据</td></tr>';
+  } else {
+ // 改前 `(s.avg_latency_ms || 0).toFixed(0)` 直接调方法——
+ // 接口把该字段下发成字符串/对象时抛 TypeError，整页渲染中断。先 Number 归一。
+    apiBody.innerHTML = apis.map(s => `
+      <tr>
+        <td style="color:var(--text-primary);font-weight:600">${escapeHtml(s.backend)}</td>
+        <td class="num">${fmtNum(s.total_calls)}</td>
+        <td class="num ok">${fmtNum(s.success_calls)}</td>
+        <td class="num ${s.error_calls > 0 ? 'err' : 'ok'}">${fmtNum(s.error_calls)}</td>
+        <td class="num ${s.rate_limit_count > 0 ? 'warn' : 'ok'}">${fmtNum(s.rate_limit_count)}</td>
+        <td class="num ${s.timeout_count > 0 ? 'warn' : 'ok'}">${fmtNum(s.timeout_count)}</td>
+        <td class="num">${Number(s.avg_latency_ms || 0).toFixed(0)}ms</td>
+      </tr>`).join('');
+  }
+
+ // Sessions
+  const sessPanel = document.getElementById('sessionListPanel');
+  if (!sessions.length) {
+    sessPanel.innerHTML = '<div class="empty-text">暂无活跃会话</div>';
+  } else {
+    sessPanel.innerHTML = sessions.map(s => `
+      <div class="session-entry">
+        <div class="s-name">
+          <span>${escapeHtml(s.name || s.id.slice(0, 8))}</span>
+          <span class="s-backend">${s.run_status === 'running' ? '● 运行中' : '○ 空闲'}</span>
+        </div>
+        <div class="s-meta">ID: ${escapeHtml(s.id.slice(0, 12))} · ${s.msg_count || 0}条消息</div>
+      </div>`).join('');
+  }
+
+ // Alerts
+  const alertPanel = document.getElementById('alertListPanel');
+  const alerts = d.active_alerts || [];
+  if (_needAuth) {
+ // 已在上方渲染「需管理令牌」占位，跳过
+  } else if (!alerts.length) {
+    alertPanel.innerHTML = '<div class="no-alerts">无告警</div>';
+  } else {
+    alertPanel.innerHTML = alerts.map(a => `
+      <div class="alert-entry ${escapeHtml(a.level)}">
+        <div class="a-title">${escapeHtml(a.title)}</div>
+        ${a.detail ? `<div class="a-detail">${escapeHtml(a.detail)}</div>` : ''}
+        <div class="a-time">${fmtTimeShort(a.created_at)}</div>
+      </div>`).join('');
+  }
+
+ // N12：异常明细（空态是常态——消息没命中安全规则时本就该是空的）
+  const anomalyPanel = document.getElementById('anomalyListPanel');
+  if (anomalyPanel) {
+    const anomalies = d.recent_anomalies || [];
+    const ANOMALY_CN = {
+      empty_output: '无输出', overlong_output: '输出超长', loop_response: '复读循环',
+      missing_code_block: '缺代码块', context_pruned: '上下文裁剪',
+    };
+    if (_needAuth) {
+ // 已在上方渲染「需管理令牌」占位，跳过
+    } else if (!anomalies.length) {
+      anomalyPanel.innerHTML = '<div class="no-alerts">无异常记录</div>';
+    } else {
+      anomalyPanel.innerHTML = anomalies.map(a => `
+        <div class="alert-entry ${a.severity === 'error' ? 'critical' : 'warning'}">
+          <div class="a-title">${escapeHtml(ANOMALY_CN[a.anomaly_type] || a.anomaly_type || '异常')} · ${escapeHtml(a.agent_name || '-')}</div>
+          ${a.detail ? `<div class="a-detail">${escapeHtml(a.detail)}</div>` : ''}
+          <div class="a-time">${fmtTimeShort(a.timestamp)}</div>
+        </div>`).join('');
+    }
+  }
+
+ // System info (fetched from API)
+  try {
+    const idData = await getModelIdentities();
+    const backends = Object.keys(idData.identities || {});
+    document.getElementById('systemPanel').innerHTML = `
+      <div class="data-row"><span class="data-key">可用后端</span><span class="data-val accent">${backends.length} 个</span></div>
+      <div class="data-row"><span class="data-key">模型列表</span><span class="data-val" style="font-size:var(--fs-1)">${escapeHtml(backends.join(', '))}</span></div>
+      <div class="data-row"><span class="data-key">最后刷新</span><span class="data-val">${new Date().toLocaleTimeString('zh-CN')}</span></div>`;
+  } catch (e) {
+ // 接口失败时给出兜底文案，不再永远停留在「加载中...」
+    const msg = e.status === 408 ? '模型接口请求超时' : '系统信息暂不可用（模型接口未响应）';
+    document.getElementById('systemPanel').innerHTML =
+      `<div class="empty-text">${msg}</div>`;
+  }
+}
+
+// Initial load + auto refresh every 10s
+// in-flight 守卫——慢请求的旧数据不得覆盖新数据
+let _loadInFlight = false;
+async function loadDataGuarded() {
+  if (document.body.classList.contains('locked') || _loadInFlight) return;
+  _loadInFlight = true;
+  try { await loadData(); } finally { _loadInFlight = false; }
+}
+document.getElementById('alertStatCard')?.addEventListener('click', () => {
+  document.getElementById('alertCard').scrollIntoView({ behavior: 'smooth', block: 'center' });
+});
+document.getElementById('alertStatCard')?.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    document.getElementById('alertCard').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+});
+let _monitorStarted = false;
+let _refreshTimer = null;
+function startMonitor() {
+  if (_monitorStarted) return;
+  _monitorStarted = true;
+  loadDataGuarded();
+  _refreshTimer = setInterval(loadDataGuarded, 10000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { clearInterval(_refreshTimer); }
+    else { loadDataGuarded(); _refreshTimer = setInterval(loadDataGuarded, 10000); }
+  });
+}
+document.getElementById('btnRefreshNow').addEventListener('click', () => loadDataGuarded());
+
+/* 管理密码门禁：未校验通过前不渲染、也不发起任何监控数据请求 */
+(function initAuthGate() {
+  const gate = document.getElementById('authGate');
+  const form = document.getElementById('authForm');
+  const input = document.getElementById('authToken');
+  const submit = document.getElementById('authSubmit');
+  const msg = document.getElementById('authMsg');
+
+  async function verify(token) {
+    try {
+      const res = await fetch('/api/admin-token/verify', {
+        method: 'POST',
+        headers: token ? { 'X-Admin-Token': token } : {},
+      });
+      if (!res.ok) return { enabled: true, valid: false, error: true };
+      return await res.json();
+    } catch (e) { return { enabled: true, valid: false, error: true }; }
+  }
+  function unlock(token) {
+    try { sessionStorage.setItem(ADMIN_TOKEN_KEY, token); } catch (e) {}
+    try { _migrateLegacyToken(); _legacyTokenMigrated = true; } catch (e) {}
+    document.body.classList.remove('locked');
+    gate.remove();
+    startMonitor();
+  }
+  function deny(text) {
+    msg.textContent = text;
+    input.disabled = true;
+    submit.disabled = true;
+  }
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const token = input.value.trim();
+    if (!token) { msg.textContent = '请输入管理密码'; return; }
+    msg.textContent = '验证中';
+    const r = await verify(token);
+    if (r.error) { msg.textContent = '服务暂不可用，请稍后重试'; return; }
+    if (!r.enabled) { deny('尚未设置管理密码，请先在首启向导完成设置'); return; }
+    if (!r.valid) { msg.textContent = '管理密码不正确'; input.select(); return; }
+    unlock(token);
+  });
+  (async () => {
+ // F-005 fix: sync aria-expanded for nav toggle
+    const more = document.getElementById('moreToggleDash');
+    if (more) {
+      more.addEventListener('change', () => {
+        more.setAttribute('aria-expanded', String(more.checked));
+      });
+    }
+
+    const r = await verify('');
+    if (r.error) { msg.textContent = '服务暂不可用，请稍后重试'; return; }
+    if (!r.enabled) { deny('尚未设置管理密码，请先在首启向导完成设置'); return; }
+    let saved = '';
+    try { saved = sessionStorage.getItem(ADMIN_TOKEN_KEY) || ''; } catch (e) {}
+    if (saved) {
+      const chk = await verify(saved);
+      if (chk.valid) { unlock(saved); return; }
+      try { sessionStorage.removeItem(ADMIN_TOKEN_KEY); } catch (e) {}
+    }
+    input.focus();
+  })();
+})();
+</script>
+<footer class="text-center" style="padding:8px 0 14px">
+  <a class="copyright" href="https://weidai.me" target="_blank" rel="noopener">© 2026 weidai.me</a>
+</footer>
+</body>
+</html>

@@ -1,0 +1,1216 @@
+/* ══════════════════════════════════════════════════════════════
+   设计系统 · 最终矫正层（design-system.css）
+   加载顺序：common.css 页面内联 <style> 本文件
+
+   职责：只矫正「视觉属性」（背景分层 / 描边 / 圆角 / 阴影 / 动效 / 硬编码色）
+   **不触碰任何布局尺寸**（宽高、padding、grid、position 一律不改）
+   因此四页面原有排版完全稳定，只换质感。
+
+   级联说明：本文件位于所有页面样式之后，同特异性规则自然胜出
+   少数页面内联样式里的高特异性 / !important 规则，此处用同级或更高特异性收回。
+   ══════════════════════════════════════════════════════════════ */
+
+/* ══════════════════════════════════════════════════════════════
+   0. 令牌归一化
+   四个页面的内联 :root 会重新声明一批旧变量（--radius-lg: 12px
+   --accent-hover: #4338CA、--hover: #F6F7F9 …）。
+   内联 <style> 在 common.css 之后加载、特异性同为 0,1,0，会悄悄覆盖基础
+   令牌：浅色下圆角不统一、强调色回到高饱和；暗色下 hover 露出写死的浅灰块。
+   本文件是最后一层样式表，在此统一收回。
+   ══════════════════════════════════════════════════════════════ */
+:root {
+  --radius-lg: 14px;
+  --radius-bubble: 14px;
+  --accent-hover: color-mix(in srgb, var(--brand) 80%, var(--ink));
+  --bg-tertiary: var(--layer-2);  /* TODO: 旧别名 → --layer-2，待 P2-02② 删除 */
+  --bg-hover: var(--layer-3);     /* TODO: 旧别名 → --layer-3，待 P2-02② 删除 */
+  --hover: var(--layer-3);        /* TODO: 旧别名 → --layer-3，待 P2-02② 删除 */
+  --border: transparent;          /* TODO: 旧别名 → transparent，待 P2-02② 删除 */
+  --border-subtle: transparent;   /* TODO: 旧别名 → transparent，待 P2-02② 删除 */
+  --brd: transparent;             /* TODO: 旧别名 → transparent，待 P2-02② 删除 */
+  --surf: var(--surface);         /* TODO: 旧别名 → --surface，待 P2-02② 删除 */
+  --amb: var(--accent);           /* TODO: 旧别名 → --accent，待 P2-02② 删除 */
+  --cya: var(--accent);           /* TODO: 旧别名 → --accent，待 P2-02② 删除 */
+  --tea: var(--ok);               /* TODO: 旧别名 → --ok，待 P2-02② 删除 */
+  --red: var(--err);              /* TODO: 旧别名 → --err，待 P2-02② 删除 */
+  --txt: var(--ink);              /* TODO: 旧别名 → --ink，待 P2-02② 删除 */
+  --txt2: var(--ink-2);           /* TODO: 旧别名 → --ink-2，待 P2-02② 删除 */
+  --txt3: var(--ink-3);           /* TODO: 旧别名 → --ink-3，待 P2-02② 删除 */
+  --text-primary: var(--ink);     /* TODO: 旧别名 → --ink，待 P2-02② 删除 */
+  --text-muted: var(--ink-3);     /* TODO: 旧别名 → --ink-3，待 P2-02② 删除 */
+}
+/* 暗色专用覆盖：特异性 0,2,0 高于上面的 :root */
+:root[data-theme="dark"] {
+  --accent-hover: color-mix(in srgb, var(--brand) 82%, #FFFFFF);
+}
+/* 页面里唯一的 ID 级背景覆盖，把卡片底色压回了页面底色，收回 */
+#metricsCard { background: var(--layer-2); }
+
+/* ══════════════════════════════════════════════════════════════
+   1. 去硬质描边 · P2-02① 过渡方案
+   原 :60 通配 `:where(*){border-color:transparent !important}` 已删除
+   它越权擦掉了所有「新增组件」的边界，是 P0-05 的根因。
+   现改为两段式：① §1.1 列举式过渡护栏（无 !important、无通配），只把
+   历史硬编码色 / currentColor / 语义色的描边压回 transparent
+   ② 组件级显式边界，只对 input/select/textarea、卡片、表格行补
+   --line-ui 细线。只改 border-color，**保留 1px 宽度**，盒模型零位移。
+   spinner（靠边框画弧）与 progress-fill 功能性描边始终豁免。
+   ══════════════════════════════════════════════════════════════ */
+
+/* 页面里唯一带 !important 的边框规则，单独收回 */
+textarea:focus { border-color: transparent !important; }
+
+/* 焦点状态改由「内嵌色阶 + 极轻内阴影」表达，不出现彩色硬环 */
+.topbar select:focus,
+.top .search input:focus,
+input:focus, select:focus, textarea:focus {
+  border-color: transparent !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 26%, transparent),
+              var(--shadow-sm) !important;
+  background: var(--layer-2) !important;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   §1.1 过渡护栏 · P0-05 / P2-02① · 无 !important · 无通配
+   替代原 :60 `:where(*):not(...){border-color:transparent !important}`。
+   清单逐条取自的 (b) 类历史硬编码描边
+   （#D2D5DB / #C9CDD4 / #BFD3F8 / #F5C6C6 / currentColor / --accent /
+   --err / --warn / --ink 及 :hover 变体），由 §1.5.2 骨架补全
+   --line / --brd / --border 系列本就由令牌值透明，无需列举。
+   用 :root:root :is(...) 提升特异性以压过页面 :hover 规则；清单内
+   不含 input / select / textarea / .card / td / th（那些由 补 --line-ui）。
+   新增组件不在此清单 → 其边界正常显现（「新增组件不默认失去边界」）。
+   生命周期：保留至 P2-02②（历史内联描边迁移完成）后整节删除。
+   ══════════════════════════════════════════════════════════════ */
+:root:root :is(
+  .mode-switch-big, .mode-switch-big:hover, .panel-toggle:hover,
+  .btn-ghost:hover, .back-link:hover, .stat-card.clickable:hover,
+  .btn-pause:hover, .btn-export:hover, .jump-bottom:hover,
+  .btn-attach:hover, .btn-attach.active, .file-chip:hover,
+  .task-item:hover, .task-act:hover, .task-act-del:hover,
+  .kb-mini:hover, .kb-mini.kb-danger:hover, .skill-upload-btn:hover,
+  .msg.user-msg .msg-avatar, .msg-avatar, .msg-content,
+  .pill-high, .pill-medium, .pill-low, .drop-inner, .btn-red,
+  .tag-off, .status-idle, .session-badge.idle, .session-row.picked,
+  .toast.ok, .toast.err, .toast.success, .toast.error, .toast.info,
+  .alert-item.error, .alert-item.warning,
+  .alert-entry.critical, .alert-entry.warning,
+  .msg-content blockquote, .summary-box blockquote,
+  .msg.user-msg .msg-content, .msg.user-msg .msg-content blockquote,
+  .msg.user-msg .msg-content table td, .msg.user-msg .msg-content hr,
+  /* 实测补入（附录 B「工程师验证动作」）：删 :60 后逐边扫描发现的语义色 / currentColor 左条 */
+  .btn-stop, .quote-chip, .kb-chip, .alert-item, .error-banner,
+  [style*="border-color:var(--err)"],
+  [style*="border-left:3px solid var(--err)"]
+) {
+  border-color: transparent;
+  border-left-color: transparent;
+  border-top-color: transparent;
+}
+
+/* 原「状态色左条」改为内阴影：同样是标识，但不再是硬边线 */
+.session-row.picked,
+.toast.ok, .toast.success,
+.toast.err, .toast.error { box-shadow: inset 3px 0 0 var(--accent); }
+.toast.ok, .toast.success { box-shadow: inset 3px 0 0 var(--ok), var(--shadow-pop); }
+.toast.err, .toast.error { box-shadow: inset 3px 0 0 var(--err), var(--shadow-pop); }
+
+/* ══════════════════════════════════════════════════════════════
+   2. 色阶分层：相邻区域明度差 1%~3%，取代原来的描边分隔
+   L0 页面底 / L1 区域面 / L2 卡片面 / L3 内嵌控件面
+   ══════════════════════════════════════════════════════════════ */
+body { background: var(--layer-0); }
+
+/* 用 :is 取 0,1,0 特异性，压过页面内联样式的同类声明（不用 !important） */
+/* L1 — 结构区域 */
+:is(.topbar, .top, .chat-header, .sidebar, .sidebar-header, .sidebar-footer,
+    .right-panel, .right-panel-inner, .input-bar, .file-strip,
+    .kb-side, .card-hd) {
+  background: var(--layer-1);
+}
+
+/* L0 — 内容画布，区域面自然「浮」出 1.6% */
+:is(.chat-area, #messages, .kb-main, .main, .timeline) {
+  background: var(--layer-0);
+}
+
+/* L2 — 卡片 / 气泡 / 浮层 */
+:is(.card, .stat-card, .modal, .toast, .msg-content, .drop-inner,
+    .kb-mini, .mention-menu, .jump-bottom, .panel-toggle, .topbar select,
+    .session-rename-input, .summary-error, .back-link, .btn, .btn-ghost,
+    .btn-red, .btn-danger, .btn-sm, .theme-toggle, .empty-view) {
+  background: var(--layer-2);
+}
+
+/* L3 — 内嵌控件，靠「凹进去」的色阶表达可输入 */
+:is(input, .top .search input, select, textarea, .session-search,
+    .mode-switch-big, .progress-track, .msg-content pre, .strategy-grid input,
+    .inline-form input, .inline-form select) {
+  background: var(--layer-3);
+}
+
+/* 交替行 / 表头 / 数据行：2.4% 色阶差，不再依赖行线 */
+th { background: var(--tint); }
+tbody tr:nth-child(even) { background: var(--tint); }
+tbody tr:hover, .data-row:hover { background: var(--tint-hover); }
+.data-row, .session-entry { background: transparent; }
+
+/* ══════════════════════════════════════════════════════════════
+   3. 发丝分隔：原本用 var(--line) 当 background 的细线改为 --hairline
+   （--line 已透明，若不补回，这些分隔会整条消失）
+   ══════════════════════════════════════════════════════════════ */
+:is(.topbar-sep, .mode-divider, .model-dots .dot, .mini-map .tick) {
+  background: var(--hairline);
+}
+/* is 不接受伪元素，单独列出 */
+.fold-divider::before, .fold-divider::after,
+.round-divider::before, .round-divider::after {
+  background: var(--hairline);
+}
+.msg-content hr, .summary-box hr {
+  border: none !important;
+  height: 1px;
+  background: var(--hairline);
+}
+.msg-content blockquote, .summary-box blockquote {
+  border-left: 3px solid transparent !important;
+  background: var(--tint);
+  border-radius: var(--radius-xs);
+}
+.msg-content table td, .msg-content table th { border-color: transparent !important; background: var(--tint); }
+
+/* ══════════════════════════════════════════════════════════════
+   4. 圆角统一：控件 8px / 卡片 14px / 胶囊 full
+   清掉页面里散落的 6 / 10 / 12px
+   ══════════════════════════════════════════════════════════════ */
+:is(.card, .stat-card, .modal, .msg-content, .drop-inner, .kb-mini,
+    .session-item, .task-item, .empty-view) {
+  border-radius: var(--radius-lg) !important;
+}
+:is(.btn, .btn-pri, .btn-primary, .btn-ghost, .btn-red, .btn-danger,
+    .btn-sm, .panel-toggle, .back-link, .theme-toggle, .jump-bottom,
+    input, select, textarea, .session-search, .summary-error,
+    .toast, .top .search input, .top a, .topbar-link) {
+  border-radius: var(--radius-sm) !important;
+}
+:is(.badge, .tag, .status-badge, .mode-switch-big, .mode-opt,
+    .pill-pending, .pill-progress, .pill-done, .pill-failed,
+    .pill-high, .pill-medium, .pill-low, .session-badge) {
+  border-radius: var(--radius-full) !important;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   5. 硬编码高饱和色 / 亮色专属写法 令牌（暗色主题也成立）
+   ══════════════════════════════════════════════════════════════ */
+.mode-opt.active, .btn-pri, .btn-primary,
+.msg.user-msg .msg-content { color: var(--on-ink) !important; }
+.btn-pri:hover, .btn-primary:hover { background: var(--ink-2) !important; }
+.mode-opt.active, .btn-pri, .msg.user-msg .msg-content { background: var(--ink) !important; }
+
+/* 深色气泡内的次级元素，暗色主题下改为相对文字色而非写死的白 */
+.msg.user-msg .msg-content a { color: var(--on-ink) !important; opacity: .88; }
+.msg.user-msg .msg-content pre { background: var(--tint) !important; }
+.msg.user-msg .msg-content blockquote { color: var(--on-ink) !important; }
+.msg.user-msg .msg-content hr { background: var(--hairline) !important; }
+
+.session-dot.idle, .s-meta .dot { background: var(--ink-3) !important; opacity: .55; }
+.stat-card .stat-number.accent, .stat-card .stat-number.cyan { color: var(--accent) !important; }
+.stat-card .stat-number.teal { color: var(--ok) !important; }
+.stat-card .stat-number.rose { color: var(--warn) !important; }
+
+/* 硬编码描边色 hover 全部收回（border-color 已被全局透明化，这里兜住 box-shadow 变体） */
+.mode-switch-big:hover, .panel-toggle:hover, .btn-ghost:hover,
+.back-link:hover, .stat-card.clickable:hover { box-shadow: var(--shadow-sm); }
+
+/* ══════════════════════════════════════════════════════════════
+   6. 光影克制：去掉 hover 位移，阴影统一轻薄；文字留白更从容
+   ══════════════════════════════════════════════════════════════ */
+.stat-card:hover, .card:hover, .session-row:hover, .back-link:hover,
+.btn:hover, .kb-row:hover { transform: none !important; }
+.stat-card, .card, .msg-content, .modal, .toast { box-shadow: var(--shadow-sm) !important; }
+.modal, .toast, .drop-inner, .mention-menu { box-shadow: var(--shadow-pop) !important; }
+.msg-content, .summary-box, .card-bd { line-height: 1.72; }
+
+/* ══════════════════════════════════════════════════════════════
+   7. 动效：覆盖页面内联样式里生硬的逐字闪现 / step 光标 / 强脉冲
+   同名 @keyframes 以最后加载者为准。
+   ══════════════════════════════════════════════════════════════ */
+
+/* 消息入场：柔和渐显，不做弹跳 */
+@keyframes msg-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.msg { animation: msg-in var(--t-ink) var(--ease-ink) both !important; }
+
+/* 流式输出：去掉硬质彩色外环 + step 闪烁光标，改为墨点柔和呼吸 */
+.msg.streaming .msg-content {
+  box-shadow: inset 0 0 0 1px var(--accent-softer) !important;
+  background: var(--layer-2) !important;
+}
+.msg.streaming .msg-content::after {
+  animation: ink-caret 2s var(--ease-ink) infinite !important;
+  background: var(--accent) !important;
+  opacity: .35;
+}
+
+/* 状态点 / 打字指示：低幅呼吸，不闪 */
+@keyframes pulse-dot {
+  0%, 100% { opacity: .45; transform: scale(.9); }
+  50%      { opacity: .9;  transform: scale(1.06); }
+}
+@keyframes typing-breath {
+  0%, 100% { opacity: .3;  transform: translateY(0); }
+  50%      { opacity: .75; transform: translateY(-2px); }
+}
+@keyframes msg-flash {
+  0%, 100% { background: transparent; }
+  40%      { background: var(--accent-softer); }
+}
+.session-dot.running, .refresh-dot {
+  animation: pulse-dot 2.4s var(--ease-ink) infinite !important;
+}
+.typing-indicator .dots i {
+  animation: typing-breath 1.8s var(--ease-ink) infinite !important;
+}
+.msg.msg-flash { animation: msg-flash 1.8s var(--ease-ink) 1 !important; }
+
+/* Toast / 成功确认：统一 Q 弹弹性缓动（覆盖各页 in / kb-in / toast-in） */
+@keyframes in       { from { opacity: 0; transform: scale(.95); } 58% { opacity: 1; transform: scale(1.025); } to { opacity: 1; transform: scale(1); } }
+@keyframes kb-in    { from { opacity: 0; transform: scale(.95); } 58% { opacity: 1; transform: scale(1.025); } to { opacity: 1; transform: scale(1); } }
+@keyframes toast-in { from { opacity: 0; transform: scale(.95); } 58% { opacity: 1; transform: scale(1.025); } to { opacity: 1; transform: scale(1); } }
+.toast {
+  animation-duration: var(--t-elastic) !important;
+  animation-timing-function: var(--ease-elastic) !important;
+}
+
+/* spinner：功能性旋转保留，节奏放缓、去掉硬对比 */
+.spinner { animation: slow-spin .9s linear infinite !important; border-color: var(--tint-hover) !important; border-top-color: var(--accent) !important; }
+
+/* 拖拽 / 滚动 / 面板切换：瞬时落位，无多余回弹 */
+.app-layout, .sidebar, .right-panel, .chat-area, .input-bar, .topbar, .top,
+.session-list, .messages, [draggable="true"] { transition: none !important; }
+html, body, .messages, .session-list, .timeline, .card-bd { scroll-behavior: auto !important; }
+
+/* ══════════════════════════════════════════════════════════════
+   8. 网格时序平滑展开
+   由 common.js 在容器首次填充时给子项打 .layer-enter 与 --stagger-i。
+   只动 opacity + translateY（合成层，不触发重排），布局恒定
+   后续动态新增的节点不重播动画，避免列表刷新时闪烁。
+   ══════════════════════════════════════════════════════════════ */
+.layer-enter {
+  animation-duration: var(--t-ink) !important;
+  animation-timing-function: var(--ease-snap) !important;
+  animation-delay: calc(var(--stagger-i, 0) * var(--stagger-step)) !important;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   9. 暗色主题的少量收尾
+   ══════════════════════════════════════════════════════════════ */
+:root[data-theme="dark"] .modal-overlay { background: rgba(0, 0, 0, .56); }
+:root[data-theme="dark"] .msg.user-msg .msg-content { color: var(--on-ink) !important; }
+:root[data-theme="dark"] .mode-opt.active { color: var(--on-ink) !important; }
+:root[data-theme="dark"] .msg-avatar { filter: saturate(.85); }
+
+/* ══════════════════════════════════════════════════════════════
+   10. 收尾兜底：--line 透明后，少数「拿线当背景」的元素单独补回
+   ══════════════════════════════════════════════════════════════ */
+/* 收敛为组件类：root:root :is(...) 特异性高于页面内联声明，无需 !important
+   细线效果与 --hairline 色值保持不变。spinner / progress-fill 功能性描边不在此节。 */
+:root:root :is(.model-dots .dot.idle) { background: var(--hairline); }
+:root:root :is(.mini-map .tick) { border-top-color: var(--hairline); }
+:root:root :is(.progress-track) { background: var(--layer-3); }
+.skeleton {
+  background: linear-gradient(90deg, var(--layer-3) 25%, var(--layer-1) 50%, var(--layer-3) 75%) !important;
+  background-size: 200% 100% !important;
+}
+
+/* 操作反馈瞬时落位：按钮按压不带任何缓动或回弹 */
+.btn:active, button:active, [data-feedback]:active { transition: none !important; }
+
+/* ══════════════════════════════════════════════════════════════
+   11. 暗色反相与高饱和残留（浏览器实测补齐）
+   ══════════════════════════════════════════════════════════════ */
+/* 发送按钮写死了 color:#FFFFFF，暗色下 --ink 变浅会变成「浅底白字」 */
+.btn-send { background: var(--ink) !important; color: var(--on-ink) !important; }
+.btn-send:hover { background: var(--ink-2) !important; }
+.btn-primary, .btn-pri { background: var(--ink) !important; }
+
+/* .input-bar textarea:focus 特异性 0,2,1，会赢过通用的 textarea:focus，单独收回彩色硬环 */
+.input-bar textarea:focus {
+  border-color: transparent !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 26%, transparent),
+              var(--shadow-sm) !important;
+  background: var(--layer-2) !important;
+}
+
+/* 其余写死白字 / 语义色描边 */
+.todo-export:hover:not(:disabled) { color: var(--on-ink) !important; }
+.btn-stop { background: var(--err-soft) !important; color: var(--err) !important; }
+.btn-pause { background: var(--layer-2) !important; }
+
+/* ══════════════════════════════════════════════════════════════
+   12. 监控页门禁：未通过管理密码校验前，监控内容一律不可见
+   ══════════════════════════════════════════════════════════════ */
+body.locked > .header,
+body.locked > .error-banner,
+body.locked > .stats-row,
+body.locked > .grid,
+body.locked > footer { visibility: hidden; }
+.auth-gate {
+  position: fixed; inset: 0; z-index: 9999;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--layer-0);
+}
+.auth-card {
+  width: 340px; max-width: calc(100vw - 40px);
+  padding: 32px;
+  display: flex; flex-direction: column; gap: 14px;
+  background: var(--layer-2);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-pop);
+}
+.auth-title { font-size: 17px; font-weight: 500; letter-spacing: -.01em; color: var(--ink); }
+.auth-sub { font-size: 12.5px; color: var(--ink-3); line-height: 1.7; }
+.auth-card input {
+  width: 100%; height: 38px; padding: 0 12px;
+  background: var(--layer-3); border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--ink); font-size: 13px;
+}
+.auth-card input:focus {
+  outline: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.auth-card button {
+  width: 100%; height: 38px;
+  border: none; border-radius: var(--radius-sm);
+  background: var(--ink); color: var(--on-ink);
+  font-size: 13px; font-weight: 500; cursor: pointer;
+}
+.auth-card button:disabled { opacity: .45; cursor: not-allowed; }
+.auth-msg { min-height: 18px; font-size: 12px; line-height: 1.6; color: var(--ink-3); }
+
+/* ══════════════════════════════════════════════════════════════
+   13. 装饰图标移除后的文字按钮排版
+   图标位改为短文字标签，统一尺寸与字重，避免散落成「一堆词」
+   ══════════════════════════════════════════════════════════════ */
+:is(.panel-toggle, .btn-attach, .msg-edit, .msg-quote,
+    #searchBtn, .session-pin, .session-del, .file-del, .qc-close, .btn-sm) {
+  font-size: 12px !important;
+  line-height: 1;
+  letter-spacing: 0;
+}
+:is(.btn-attach, .panel-toggle, .msg-edit, .msg-quote, #searchBtn) {
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0 10px;
+  background: var(--layer-2);
+  color: var(--ink-2);
+}
+:is(.panel-toggle, .btn-attach, .msg-edit, .msg-quote, #searchBtn, .btn-sm) {
+  white-space: nowrap;
+}
+/* 侧栏切换只有 30px 宽，两字会被挤成竖排：改为纯 CSS 三横线，无 emoji、无描边 */
+#toggleSidebar { font-size: 0 !important; position: relative; }
+#toggleSidebar::after {
+  content: "";
+  position: absolute; left: 50%; top: 50%;
+  width: 12px; height: 9px;
+  transform: translate(-50%, -50%);
+  background:
+    linear-gradient(var(--ink-2), var(--ink-2)) 0 0 / 12px 1px no-repeat,
+    linear-gradient(var(--ink-2), var(--ink-2)) 0 4px / 12px 1px no-repeat,
+    linear-gradient(var(--ink-2), var(--ink-2)) 0 8px / 12px 1px no-repeat;
+}
+.top .links { gap: 14px; }
+.topbar-actions { gap: 10px; }
+.empty-view { gap: var(--space-md); }
+.empty-view .t1 { font-size: 14px; color: var(--ink-2); font-weight: 500; }
+
+/* 窄屏：保持留白，不因去描边而挤在一起 */
+@media (max-width: 900px) {
+  .main, .kb-main { padding-left: var(--space-lg); padding-right: var(--space-lg); }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   组件级边界 · P0-05 / P0-04
+   只改 border-color，border-width / border-style / box-sizing 一律不动
+   → 盒模型零位移。--line-ui = var(--hairline)（约 7% ink，亮暗自动反相）。
+   focus 态沿用 已有的局部 !important 兜底，不在此重复声明。
+   原本无 border 的新组件用 inset box-shadow 表达边界（不参与布局）。
+   ══════════════════════════════════════════════════════════════ */
+:root:root :is(input, select, textarea,
+               .top .search input, .session-search,
+               .strategy-grid input, .inline-form input, .inline-form select) {
+  border-color: var(--line-ui);
+}
+:root:root :is(.card, .stat-card, .modal, .auth-card, .empty-view, .kb-side) {
+  border-color: var(--line-ui);
+}
+:root:root :is(th, td, .session-row, .data-row, .kb-row, .alert-entry) {
+  border-bottom-color: var(--line-ui);
+}
+
+/* 两处空态：16px 线性图形、撑满父容器、垂直居中*/
+:root:root :is(.empty-state .empty-icon, .empty-view .empty-icon) {
+  width: 16px; height: 16px;
+  font-size: 0; opacity: .72; margin-bottom: 0;
+  fill: none; stroke: currentColor; flex-shrink: 0;
+}
+:root:root .empty-action {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 32px; min-height: 32px;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 0 0 1px var(--line-ui);
+  background: var(--layer-2);
+  color: var(--accent);
+  font-family: var(--font-body);
+  font-size: 13px; font-weight: 500;
+  cursor: pointer;
+}
+:root:root .empty-action:hover { background: var(--accent-soft); }
+.messages > .empty-state {
+  flex: 1; justify-content: center; gap: var(--space-md);
+}
+#emptyView { flex: 1; flex-direction: column; }
+#emptyView > .empty-view {
+  flex: 1; width: 100%; justify-content: center;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   正文字号下限 · P0-01
+   本轮唯一允许新增 !important 的两条规则。
+   原因：686 处内联 style= 与 JS 模板内联字号的特异性为 1,0,0,0
+   任何非 !important 的 CSS 规则都压不过它；逐条改源码违反 C-4。
+   属性子串选择器精确命中 10 / 10.5 / 11 / 11.5px，不误伤 14 / 28px。
+   豁免清单已移除 .stat-number / .metric / .progress-label
+   （否则 dashboard 的 28px 统计指标会被压成 10px）。
+   生命周期：P2-02② 把内联样式收回组件类后整节删除。
+   ══════════════════════════════════════════════════════════════ */
+:root:root :is(
+  [style*="font-size:10px"],   [style*="font-size: 10px"],
+  [style*="font-size:10.5px"], [style*="font-size: 10.5px"],
+  [style*="font-size:11px"],   [style*="font-size: 11px"],
+  [style*="font-size:11.5px"], [style*="font-size: 11.5px"]
+) { font-size: 12px !important; }
+
+/* 10px 唯一合法用途：角标数字（特异性相同、顺序在后，故胜出） */
+:root:root :is(
+  .badge, .tag, .status-badge, .session-badge,
+  .count, .num, [data-num-badge]
+) { font-size: 10px !important; }
+
+/* ══════════════════════════════════════════════════════════════
+   可点击目标 · P0-02
+   桌面 ≥32×32；用 min-width / min-height / padding 扩命中区
+   不放大图标本身、不改顶栏 50/52px 高度、不动 hover / opacity /
+   focus-within 显隐逻辑。触屏 ≥44×44 见文件最末 @media (hover:none)。
+   ══════════════════════════════════════════════════════════════ */
+:root:root :is(.session-del, .session-pin, .task-act,
+               .btn-sm, .panel-toggle, #searchBtn) {
+  min-width: 32px; min-height: 32px;
+}
+:root:root :is(.mode-opt, .topbar-link, .top a) {
+  min-height: 32px; padding-top: 8px; padding-bottom: 8px;
+}
+:root:root .top .search button {
+  min-width: 32px; min-height: 32px;
+}
+:root:root :is(.task-act, .btn-sm) {
+  min-height: 32px; padding-top: 6px; padding-bottom: 6px;
+}
+/* 实测补齐（M-2「首页 <28×28 数量 = 0」）：S-3.2~S-3.5 清单未覆盖的
+   页脚版权链接与原生 select。只加 padding / min-height，不改宽度与顶栏高度。 */
+:root:root :is(.copyright) { display: inline-flex; align-items: center; padding-top: 8px; padding-bottom: 8px; }
+:root:root :is(select) { min-height: 32px; }
+
+/* ══════════════════════════════════════════════════════════════
+   续 · T-4 四页顶栏统一与 ≤700px 折叠
+   容器类名 .topbar-actions / .top .links / .header 一律保留
+   —— common.js:96 的主题开关注入点依赖它们，禁止改名。
+   ══════════════════════════════════════════════════════════════ */
+/* 16px 线性图标统一规格（与 common.css:477 的 .theme-toggle svg 同款） */
+.icon-16 {
+  width: 16px; height: 16px; flex-shrink: 0;
+  fill: none; stroke: currentColor; stroke-width: 1.6;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+:is(.topbar-actions, .top .links, .header) { display: flex; align-items: center; }
+.nav-home { order: 0; }
+.theme-toggle { order: 1; flex-shrink: 0; }
+.more-label { order: 2; }
+.top-extra { order: 3; }
+.more-toggle { order: 4; }
+:is(.topbar-logo, .top h1, .header h1, #toggleSidebar, #togglePanel) { order: -1; }
+.header > .top-extra { margin-left: auto; }
+
+/* 四页一级导航同款：主按钮 + 折叠面板内链接 */
+.nav-home {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 32px; min-height: 32px;
+  padding: 6px 10px;
+  color: var(--accent); text-decoration: none;
+  font-size: 12px; font-weight: 500; white-space: nowrap;
+  border-radius: var(--radius-sm);
+}
+.nav-link {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 32px; min-height: 32px;
+  padding: 5px 10px;
+  color: var(--accent); text-decoration: none;
+  font-size: 12px; white-space: nowrap;
+  border-radius: var(--radius-sm);
+}
+.nav-home:hover, .nav-link:hover { background: var(--accent-soft); }
+.top-extra { display: flex; gap: 8px; align-items: center; min-width: 0; }
+.top-extra > a { flex-shrink: 0; }
+
+/* 折叠「更多」：checkbox 用 .sr-only 保持可聚焦（common.css:459） */
+.more-label {
+  display: none;
+  align-items: center; justify-content: center;
+  min-width: 44px; min-height: 44px;
+  padding: 0 10px;
+  color: var(--accent); font-size: 12px; font-weight: 500;
+  white-space: nowrap; user-select: none; cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+.more-label:hover { background: var(--accent-soft); }
+.more-toggle:focus-visible + .more-label {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+
+/* ≥701px：桌面态还原，折叠控件不可见 */
+@media (min-width: 701px) {
+  .more-toggle, .more-label { display: none; }
+  .top-extra { display: flex; gap: 8px; align-items: center; }
+}
+
+/* ≤700px：折叠菜单 + 溢出归零（不改 index.html:1357-1383 抽屉断点） */
+@media (max-width: 700px) {
+  :is(.top, .topbar, .header) { min-width: 0; overflow: hidden; }
+  .top, .topbar { padding-left: 10px; padding-right: 10px; gap: 8px; }
+  .top > h1, .topbar-logo { font-size: 12px; }
+  .topbar-logo span:last-child { display: none; }
+  .more-label { display: inline-flex; min-width: 44px; min-height: 44px; }
+  .nav-home, .theme-toggle, #toggleSidebar, #togglePanel { display: inline-flex; }
+  .top-extra { display: none; }
+  /* 面板必须 position:fixed：.top/.topbar/.header 的 overflow:hidden 会裁切 absolute */
+  .more-toggle:checked ~ .top-extra {
+    display: flex; position: fixed; top: 52px; right: 8px; z-index: 60;
+    flex-direction: column; align-items: stretch; gap: 8px;
+    padding: 12px; min-width: 180px; max-width: calc(100vw - 16px);
+    background: var(--layer-2);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-pop);
+  }
+  .more-toggle:checked ~ .top-extra > * { min-height: 32px; }
+  .more-toggle:focus-visible + .more-label {
+    outline: 2px solid var(--accent); outline-offset: 2px;
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   触屏兜底 · P0-02 · 必须放在文件最末，最后加载自然胜出
+   四页原有局部 @media (hover:none) 块（index:1386-1396 /
+   admin:127-130）保持不变。nav-home / more-label / theme-toggle /
+   empty-action 为 T-4 顶栏契约类名，先写入选择器，T-4 实现后即生效。
+   ══════════════════════════════════════════════════════════════ */
+@media (hover: none) {
+  :root:root :is(.topbar-link, .top a, .mode-opt, .panel-toggle, .btn-sm,
+                 .task-act, .session-del, .session-pin,
+                 #searchBtn, .nav-home, .more-label, .theme-toggle,
+                 .empty-action,
+                 /* 裁决 B 追加：实测清单外仍 <44 的 8 类控件 */
+                 .btn-primary, .btn-export, .btn-attach, .btn-send,
+                 .copyright, select, #btnRefreshNow, .btn.btn-pri,
+                 /* 实测补入：监控页门禁提交按钮（38px，不影响门禁交互） */
+                 .auth-card button) {
+    min-width: 44px; min-height: 44px;
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   · 纯 CSS / aria，零布局位移
+   本文件为最终矫正层，追加在文件末尾自然胜出；不重写四个大 HTML
+   不引入框架/依赖，不改 common.js。逐条关联编号。
+   ══════════════════════════════════════════════════════════════ */
+
+/* ── N-01375px 顶栏 4 个群聊模式按钮被硬裁，3/4 入口不可达 ──
+   根因：续的 `:is(.top,.topbar,.header){overflow:hidden}` 是防文档溢出的
+   全局擦除，却把 .topbar-center 的内容一并裁掉；实测 center 仅 70px
+   .mode-switch-big scrollWidth 194px。这里保留父级 hidden（文档仍不横溢）
+   改为让 center 自身横向可滚：子容器滚动不改变 documentElement.scrollWidth。
+   同时把触屏 44px 规则撑出的按钮放宽到 64px，消除按钮内文字二次裁切。 */
+@media (max-width: 700px) {
+  /* C 轮 B1 · C-03：本轮实测 .topbar-center scrollW=clientW（触屏 87/87、窄窗 123/123）
+     设 scrollLeft=9999 后 moved=false、max=0，即它并不承载滚动；真正滚动 175/139px 的是
+     index.html:1352 的 .mode-switch-big（overflow-x:auto + max-width:100% + width:max-content）。
+     故此处删除冗余的滚动声明，只保留 flex 收缩能力，避免后人误删真正生效的那条规则。 */
+  :root:root .topbar-center { flex: 1 1 auto; min-width: 0; overflow: hidden; }
+  :root:root .mode-switch-big { width: max-content; flex-shrink: 0; }
+  :root:root .mode-opt {
+    min-width: 64px;
+    padding-left: 8px;
+    padding-right: 8px;
+    flex-shrink: 0;
+  }
+  .topbar-actions { gap: 6px; }
+}
+
+/* ── N-02弹窗关闭按钮 11.7×23、字符 ×、无 aria-label ──
+   文本已从 HTML 移除，可访问名由 aria-label 提供；叉形改纯 CSS 伪元素绘制
+   不新增 DOM、不改事件委托（点击仍命中 button 本体）。min 32 / 触屏 44。 */
+:root:root .modal-x {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  min-height: 32px;
+  font-size: 0;
+  cursor: pointer;
+}
+.modal-x::before,
+.modal-x::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 14px;
+  height: 1.5px;
+  background: var(--ink-2);
+  border-radius: 1px;
+}
+.modal-x::before { transform: translate(-50%, -50%) rotate(45deg); }
+.modal-x::after  { transform: translate(-50%, -50%) rotate(-45deg); }
+@media (hover: none) {
+  :root:root .modal-x { min-width: 44px; min-height: 44px; }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   B1 复审修复 P1 / P2 纯样式治理
+   原则：只收回颜色 / 图标 / 命中区 / 焦点，不缩小任何可见度
+   不新增 border-width（避免盒模型位移），不引入第二套布局。
+   ══════════════════════════════════════════════════════════════ */
+
+/* ── N-03① 后端 model-identities 注入的高饱和品牌色 ──
+   内联 `style="--mcolor:#ff6b35"` / `style="color:#F472B6"` 特异性 1,0,0,0
+   只有 !important 能压过。统一收回低饱和墨调，发言人改由 .msg-sender
+   文字与气泡位置区分（原有区分信息不丢失，只是不再靠高饱和色相）。 */
+:root:root [style*="--mcolor"] { --mcolor: var(--brand) !important; }
+:root:root .msg-avatar[style*="color"],
+:root:root .msg-avatar[style*="background"] {
+  color: var(--ink-2) !important;
+  background: var(--layer-3) !important;
+}
+:root:root .mini-map .tick { background: var(--hairline) !important; }
+
+/* ── N-03② 消息头像 → 16px 线性图形 ──
+   .msg-avatar 用 font-size:0 + 伪元素线性圆点；.msg-sender 文本 emoji 由渲染层清除。
+   「右侧参与模型可查看 logo」：.m-icon 已从此规则移除
+   改由渲染层输出 /api/model-identities 的 icon，样式见文件末尾 §C-FIX。 */
+:root:root .msg-avatar[style*="color"],
+:root:root .msg-avatar[style*="background"] {
+  font-size: 0 !important;
+  position: relative;
+}
+:root:root .msg-avatar[style*="color"]::before,
+:root:root .msg-avatar[style*="background"]::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  transform: translate(-50%, -50%);
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  background: transparent;
+}
+
+/* ── N-04 监控解锁态「刷新」24×17，补桌面 32（触屏 44 已在 末） ── */
+:root:root #btnRefreshNow { min-width: 32px; min-height: 32px; }
+
+/* ── N-06 375px toast 遮挡错误横幅标题 ──
+   B1 实测纠正：后台页用的不是 common.css 的 .toast-container，而是
+   admin.html:119 自己的 `.toast{position:fixed;top:64px;right:20px}`。
+   两处都避让到底部，避免后续页面各自演化再次回退。 */
+@media (max-width: 700px) {
+  .toast-container { top: auto; bottom: 16px; left: 16px; right: 16px; align-items: stretch; }
+  /* C 轮 B0：admin / kb 的 .toast 已改为文档流内联提示（见文件末尾 §C-B0）
+     旧的 bottom 避让只保留给 index.html 的 .toast-container，避免两套规则互相覆盖。 */
+}
+
+/* ── N-07 收敛 index.html:5877 的 body 末尾 <style>（级联纯度） ── */
+.modal-overlay { display: none; }
+.modal-overlay.show { display: flex !important; }
+
+/* ── N-10 知识库搜索框焦点：补 2px 实线焦点环，与全站一致 ── */
+:root:root .top .search input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ── N-11 折叠「更多」菜单内 btnAbout 只剩孤立图标，窄屏放出文字标签 ── */
+@media (max-width: 700px) {
+  #btnAbout .sr-only {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    overflow: visible;
+    clip: auto;
+    white-space: nowrap;
+  }
+}
+
+/* ── N-12 原生 checkbox 命中区 ──
+   C 轮 B1 已把命中区提到 32×32（见文件末尾 §C-B1），并删除此处 20px 的旧声明
+   避免同一组件出现两套互相覆盖的规则；保留注释作为改动溯源。 */
+
+/* ── K-03 「知识 / 附件」边界不可辨：inset 细线，不参与盒模型 ── */
+:root:root .btn-attach { box-shadow: inset 0 0 0 1px var(--line-ui); }
+
+/* ── K-02 会话名称两行完整显示 + 运行中 / 置顶视觉分组 ── */
+:root:root .session-name {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 1.35;
+  word-break: break-all;
+}
+/* K-02 真实分组标题：低对比次级文字，不引入描边、不改变行盒宽度 */
+.session-group {
+  padding: 10px 12px 4px;
+  color: var(--ink-3);
+  font-size: 12px;
+  letter-spacing: .04em;
+  user-select: none;
+}
+:root:root .session-item.running { box-shadow: inset 3px 0 0 var(--ok); }
+:root:root .session-item.pinned + .session-item:not(.pinned) {
+  box-shadow: inset 0 1px 0 var(--hairline);
+}
+
+/* ── N-05 知识库长页返回顶部：仅在存在轮次分隔的真实数据态出现 ── */
+.back-top {
+  display: none;
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 60;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-sm);
+  background: var(--layer-2);
+  color: var(--ink-2);
+  box-shadow: var(--shadow-pop), inset 0 0 0 1px var(--line-ui);
+  text-decoration: none;
+}
+.back-top:hover { background: var(--layer-3); color: var(--ink); }
+.kb-main:has(.round-divider) .back-top { display: inline-flex; }
+@media (hover: none) {
+  :root:root .back-top { width: 44px; height: 44px; }
+}
+
+/* 后台 sticky 分区导航（原 K-01 .section-nav）已移除
+   生成脚本与其样式一并删除，此处保留说明避免后续误判为样式丢失。 */
+
+/* ══════════════════════════════════════════════════════════════════════
+   
+   实测：c10(1440) toast top=64px / y=64..104，与所有卡片不相交
+         c09(375) 旧 bottom 避让使 toast 756..796 与第 4 卡 638..1000.7 相交。
+   admin.html:119 / knowledge.html:70 的 `.toast{position:fixed;top:64px}` 已物理删除
+   ≤700px 下 toast 回到 #toastContainer 文档流（admin 容器移到错误横幅之后、kb 在 body
+   开头），不再浮层覆盖表单。:not(.toast-container) 精确排除 index.html
+   首页反馈 / 门禁 / 抽屉不受影响。
+   ══════════════════════════════════════════════════════════════════════ */
+:root:root #toastContainer:not(.toast-container) { position: static; }
+:root:root #toastContainer:not(.toast-container) > .toast {
+  position: fixed; top: 64px; right: 20px; z-index: 200;
+}
+@media (max-width: 700px) {
+  :root:root #toastContainer:not(.toast-container) > .toast {
+    position: static;
+    top: auto; right: auto; bottom: auto; left: auto;
+    margin: 8px 16px;
+    max-width: none;
+  }
+}
+
+/* ═════════════════════════════════════════════════════════════════
+   
+   C-04 扩展口径实测 admin 1440 14 个 / 375 15 个、kb 1 个 checkbox 为 20×20（<32）。
+        提到桌面 32×32；主探针口径不变，故 28 格 under32/under44 不变。
+        原 的 20px 声明暂留作回滚锚点，运行时由本节覆盖，C-11 第 3 批物理删除。
+   C-05（历史）曾给 .section-nav 加 3px 细滚动条；该导航已移除
+        对应规则一并删除，此处仅保留变更溯源。
+   C-06 kb 数据态 .msg-content scrollW=1347 / clientW=958（delta=389）×2
+        长文本折行而非 overflow:hidden（禁区），保留时间线与代码块内容。
+   ═════════════════════════════════════════════════════════════════ */
+:root:root .s-check,
+:root:root input[type="checkbox"][id^="disp"] {
+  min-width: 32px; min-height: 32px; box-sizing: border-box; cursor: pointer;
+}
+:root:root .kb-main .msg-content { overflow-wrap: anywhere; }
+:root:root .kb-main .msg-content pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* ═════════════════════════════════════════════════════════════════
+   
+   本轮实测运行时档位：首页空态 5 / 数据态 4 / kb 数据态 7 / admin 6 / 监控 3
+   kb 数据态 font.map = {10,12,12.5,13,13.5,14,15}，其中 13.5px 359 处来自
+   knowledge.html:105 .msg-content、12.5px 来自 common.css:317 .card-hd
+   15px 来自 knowledge.html:92 .session-head .s-title。
+   统一为 10 / 12 / 13 / 14 / 17 五档；>20px 的展示字号（28/40/52）保留
+   不降低任何文字可见度，只消除「同层级多个近似档位」。
+   ═════════════════════════════════════════════════════════════════ */
+:root {
+  --fs-1: 10px;   /* 角标 / badge（BADGE_RE 白名单内） */
+  --fs-2: 12px;
+  --fs-3: 13px;
+  --fs-4: 14px;
+  --fs-5: 17px;
+}
+:root:root .msg-content, :root:root .summary-box { font-size: var(--fs-3); }
+:root:root .session-head .s-title { font-size: var(--fs-4); }
+:root:root .card-hd, :root:root .auth-sub { font-size: var(--fs-2); }
+
+/* · C-09 长页分页：隐藏容器不占位（hidden 语义兜底）
+   「展开剩余」按钮满足桌面 32 / 触屏 44 命中区下限。 */
+:root:root .timeline-extra[hidden] { display: none; }
+:root:root .timeline-more { min-height: 32px; margin: 12px 0; }
+@media (hover: none) { :root:root .timeline-more { min-height: 44px; } }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   五问题
+   ① 未输入令牌时「实时监控 / 系统状态」错位：admin.html 的 .main 是两列网格
+      (grid-template-columns:1fr 1fr)，B0 插入的 #toastContainer 作为直接子元素
+      占掉半列，把两个卡片错开。桌面下让它脱离网格流（0×0 absolute）
+      其中 .toast 本身是 fixed，仍按 top:64px/right:20px 显示；≤700px 单列布局
+      保持文档流内联提示条，行为不变。:not(.toast-container) 排除首页容器。
+   ② 客户端显示选项方框过大：32×32 命中区保留给外层 label，输入框视觉回到 16px。
+   ③ 模式切换居中：桌面下 .topbar-center 绝对居中于顶栏（视口中心）
+      左右两侧元素宽度不等（左 141.8px / 右 408px）导致原 flex 居中偏左 147px。
+      ≤700px 不应用，保留 375 可横向滚动的行为。
+   ⑤ 参与模型 logo：.m-icon 恢复渲染层 icon（见 index.html:4996）
+      的 font-size:0 与空心圆点已移除，此处给 24×24 / 16px 可见尺寸。
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* ① 网格错位 */
+@media (min-width: 701px) {
+  :root:root .main > #toastContainer:not(.toast-container) {
+    position: absolute;
+    top: 0; left: 0;
+    width: 0; height: 0;
+    overflow: visible;
+  }
+}
+
+/* ② 客户端显示选项：小方框 + 大命中区 */
+:root:root .card input[type="checkbox"][id^="disp"] {
+  width: 16px; height: 16px;
+  min-width: 0; min-height: 0;
+  box-sizing: border-box;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+:root:root label:has(> input[type="checkbox"][id^="disp"]) { min-height: 32px; }
+@media (hover: none) {
+  :root:root label:has(> input[type="checkbox"][id^="disp"]) { min-height: 44px; }
+}
+
+/* ③ 桌面模式切换绝对居中 */
+@media (min-width: 701px) {
+  :root:root .topbar { position: relative; }
+  :root:root .topbar-center {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    flex: 0 0 auto;
+    justify-content: center;
+    overflow: visible;
+  }
+  :root:root .topbar-actions { margin-left: auto; }
+}
+
+/* ⑤ 参与模型 logo 可见 */
+:root:root .model-row .m-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px; height: 24px;
+  font-size: 16px;
+  line-height: 1;
+  flex-shrink: 0;
+  filter: saturate(.85);
+}
+
+/* ═════════════════════════════════════════════════════════════════
+   · 置顶按钮常显 / 分支功能移除
+   根因：renderSessions 模板把置顶按钮内容写成 `${isPinned ? '' : ''}`
+   两侧都是空串 → 按钮没有任何可见内容；且 .session-pin 默认 opacity:0
+   桌面要 hover 才显现，触屏虽在 @media(hover:none) 常显仍只是空白框。
+   修复：模板补 16px 线性图钉 SVG；此处取消 opacity:0 改为常显
+   保留桌面 32×32 / 触屏 44×44 命中区，pinned 状态用 --accent 区分。
+   ═════════════════════════════════════════════════════════════════ */
+:root:root .session-item .session-pin {
+  opacity: 1;
+  width: 32px; height: 32px;
+  min-width: 32px; min-height: 32px;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--ink-3);
+  background: transparent;
+  border: none;
+}
+:root:root .session-item .session-pin .icon-16 { width: 16px; height: 16px; flex-shrink: 0; }
+:root:root .session-item .session-pin:hover { background: var(--accent-soft); color: var(--accent); }
+:root:root .session-item.pinned .session-pin { color: var(--accent); }
+@media (hover: none) {
+  :root:root .session-item .session-pin { min-width: 44px; min-height: 44px; }
+}
+
+/* ═════════════════════════════════════════════════════════════════
+   · P3 级修复：通用 CSS 类提取
+   从各 HTML 文件内联 style 提取高频使用的样式组合
+   ═════════════════════════════════════════════════════════════════ */
+
+/* ── 表单标签样式 ── */
+.label-hint {
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+/* ── Checkbox label 布局 ── */
+.checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-2);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+/* ── 卡片副标题 ── */
+.card-subtitle {
+  font-weight: 400;
+  font-size: 11px;
+  color: var(--ink-3);
+  margin-left: 8px;
+}
+
+/* ── 区块标题 ── */
+.section-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-2);
+  margin-bottom: 4px;
+}
+
+/* ── 32px 按钮高度 ── */
+.btn-h32 {
+  height: 32px;
+}
+
+/* ── 表单输入框标准样式 ── */
+.form-input-wide {
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  padding: 7px 10px;
+  border-radius: 4px;
+  font-size: var(--fs-2);
+}
+
+.form-input-wide:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+/* ── 表格横向滚动容器 ── */
+.table-scroll {
+  overflow-x: auto;
+}
+
+/* ── 文字居中表示 ── */
+.text-center-muted {
+  text-align: center;
+  color: var(--ink-3);
+}
+
+/* ── 弹性布局工具类 ── */
+.flex-center {
+  display: flex;
+  align-items: center;
+}
+
+.flex-between {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+/* ── 通用 margin ── */
+.mb-12 {
+  margin-bottom: 12px;
+}
+
+.ml-8 {
+  margin-left: 8px;
+}
+
+.mt-10 {
+  margin-top: 10px;
+}
+
+/* ── 代码块样式 ── */
+.code-block {
+  white-space: pre-wrap;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px;
+  font-size: 11px;
+  color: var(--ink-2);
+}
+
+/* ── 表单布局 ── */
+.form-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* ── 颜色工具 ── */
+.color-muted {
+  color: var(--ink-3);
+}
+
+.color-warn {
+  color: var(--warn);
+}
+
+.color-err {
+  color: var(--err);
+}
+
+.color-accent {
+  color: var(--accent);
+}
+
+/* ── 字体大小 ── */
+.fs-10 {
+  font-size: 10px;
+}
+
+.fs-11 {
+  font-size: 11px;
+}
+
+/* ── 颜色快捷类 ── */
+.color-txt2 {
+  color: var(--ink-2);
+}
+
+.color-txt3 {
+  color: var(--ink-3);
+}
+
+.color-ink {
+  color: var(--ink);
+}
+
+/* ── 常用 margin ── */
+.mb-6 {
+  margin-bottom: 6px;
+}
+
+.mb-8 {
+  margin-bottom: 8px;
+}
+
+.ml-12 {
+  margin-left: 12px;
+}
+
+/* ── 宽度工具 ── */
+.width-auto {
+  width: auto;
+}
+
+.width-100 {
+  width: 100%;
+}
+
+/* ── 其他工具 ── */
+.white-space-nowrap {
+  white-space: nowrap;
+}
+
+.p-20-0 {
+  padding: 20px 0;
+}
+
+/* ── 透明按钮 ── */
+.transparent-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.transparent-btn:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ── Flex 布局容器 ── */
+.flex-col {
+  display: flex;
+  flex-direction: column;
+}
+
+.flex-gap-8 {
+  gap: 8px;
+}
+
+.flex-gap-10 {
+  gap: 10px;
+}
+
+.flex-wrap {
+  flex-wrap: wrap;
+}
+
+.align-center {
+  align-items: center;
+}
+
+/* ── 其他工具类 ── */
+.text-center {
+  text-align: center;
+}
+
+.white-space-nowrap {
+  white-space: nowrap;
+}
+
+.font-mono {
+  font-family: var(--mono);
+}
+
+.font-normal {
+  font-weight: 400;
+}
+
+.width-auto {
+  width: auto;
+}

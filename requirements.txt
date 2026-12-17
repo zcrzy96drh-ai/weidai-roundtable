@@ -1,0 +1,69 @@
+annotated-types==0.7.0
+anyio==4.12.1
+asyncer==0.0.8
+certifi==2026.7.22
+charset-normalizer==3.4.9
+click==8.1.8; python_version < "3.10"
+click==8.2.1; python_version >= "3.10"
+diskcache==5.6.3
+dnspython==2.7.0
+email-validator==2.3.0
+exceptiongroup==1.3.1
+fastapi==0.128.8
+fastapi-cli==0.0.22
+h11==0.16.0
+httpcore==1.0.9
+httptools==0.8.0
+httpx==0.28.1
+idna==3.18
+Jinja2==3.1.6
+jiter==0.16.0
+markdown-it-py==3.0.0
+MarkupSafe==3.0.3
+mdurl==0.1.2
+openai==2.48.0
+packaging==26.3
+pyautogen==0.9.0
+pydantic==2.13.4
+pydantic-extra-types==2.11.1
+pydantic-settings==2.11.0
+pydantic_core==2.46.4
+Pygments==2.20.0
+python-dotenv==1.2.1
+python-multipart==0.0.20
+PyYAML==6.0.3
+regex==2026.1.15
+requests==2.32.5
+rich==15.0.0
+rich-toolkit==0.20.3
+shellingham==1.5.4
+sniffio==1.3.1
+starlette==0.49.3
+termcolor==3.1.0
+tiktoken==0.13.0
+tomli==2.4.1
+tqdm==4.70.0
+typer==0.23.2
+typing-inspection==0.4.2
+typing_extensions==4.16.0
+urllib3==2.6.3
+uvicorn==0.39.0
+uvloop==0.22.1
+watchfiles==1.1.1
+websockets==15.0.1
+pypdf==6.16.1
+python-pptx==1.0.2
+python-docx==1.2.0
+# 补全传递依赖（docx/pptx 导出与 pyautogui 的 Docker 后端需要）。
+# 缺这 6 项时 `pip install -r requirements.txt` 装不全，docx/pptx 导出与
+# pyautogen 的 Docker 执行后端在新机器上会 ImportError。
+#   lxml / Pillow / XlsxWriter ← python-docx / python-pptx（导出 docx/pptx）
+#   docker          ← pyautogen（Docker 代码执行后端）
+#   distro          ← docker
+#   annotated-doc   ← fastapi-cli
+lxml==6.1.3
+pillow==13.0.0
+xlsxwriter==3.3.1
+docker==7.2.0
+distro==1.9.0
+annotated-doc==0.0.6

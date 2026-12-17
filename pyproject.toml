@@ -1,0 +1,25 @@
+# 统一配置入口。
+# 说明：项目此前无 pyproject.toml（依赖走 requirements.txt）。本文件提供
+# ruff 与 pytest 的配置骨架；测试仍是自研 check() 断言器，统一入口见
+# tests/run_all.py（pytest 适配留待后续）。
+
+[project]
+name = "weidai-roundtable"
+version = "3.2"
+description = "支持任意 OpenAI 兼容协议模型的多模型群聊协同（weidai-roundtable）"
+requires-python = ">=3.9"
+license = "MIT"
+# 运行时依赖以 requirements.txt 为准（精确锁定版本）。
+dependencies = []
+
+[tool.ruff]
+line-length = 100
+target-version = "py39"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]
+ignore = ["E501"]  # 中文注释与长 SQL 字符串居多，行宽不作为硬性约束
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]

@@ -1,0 +1,2218 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>管理后台</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234B6270'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23FCFCFB'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/web/common.css">
+<style>
+/* ══════════════════════════════════════════
+   PAGE TOKENS — 核心色板见 common.css（审计#42）
+   ══════════════════════════════════════════ */
+:root {
+  --font: -apple-system, "SF Pro SC", "PingFang SC", "Segoe UI", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* ── 兼容别名：内联样式与 JS 引用的旧变量名，禁止删除 ── */
+  --surf: var(--surface);
+  --hover: #F6F7F9;
+  --brd: var(--line);
+  --amb: var(--accent);
+  --cya: var(--accent);
+  --tea: var(--ok);
+  --red: var(--err);
+  --txt: var(--ink);
+  --txt2: var(--ink-2);
+  --txt3: var(--ink-3);
+}
+body{font-family:var(--font);background:var(--bg);color:var(--ink);min-height:100vh;-webkit-font-smoothing:antialiased}
+
+/* 顶栏 — 纤细 */
+.top{background:var(--surface);border-bottom:1px solid var(--line);padding:0 24px;height:52px;display:flex;align-items:center;gap:16px;position:sticky;top:0;z-index:50}  /* 401 引导/令牌框在顶部，滚动时别卷走 */
+.top h1{font-size:var(--fs-4);font-weight:600;letter-spacing:-0.01em;display:flex;align-items:center;gap:8px}
+.top .links{display:flex;gap:8px;margin-left:auto}
+.top a{color:var(--accent);text-decoration:none;font-size:var(--fs-2);padding:5px 10px;border-radius:6px;transition:background .13s ease}
+.top a:hover{background:var(--accent-soft)}
+
+.main{padding:20px 24px;display:grid;grid-template-columns:1fr 1fr;gap:16px;max-width:1400px;margin:0 auto}
+@media(max-width:900px){.main{grid-template-columns:1fr}}
+
+/* 卡片 */
+/* V21：.card / .card-hd / .card-bd 统一由 common.css 提供
+   此处只保留页面特有的 overflow: hidden（表格圆角裁切） */
+.card{overflow:hidden}
+.full{grid-column:1/-1}
+
+/* 监控大数字 — 等宽数字 */
+#dashSessions,#dashTokens,#dashMsgs,#dashModelCount,#dashSessCount{font-variant-numeric:tabular-nums}
+
+/* 表格 */
+table{width:100%;border-collapse:collapse;font-size:var(--fs-2)}
+/* R5：窄屏下隐藏次要列（后端ID/人设/能力/成本），减少横向滚动 */
+@media(max-width:900px){.col-hide-sm{display:none}}
+th,td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--line)}
+th{color:var(--ink-3);font-weight:600;font-size:var(--fs-2);text-transform:uppercase;letter-spacing:1px}
+td{color:var(--ink-2)}
+td strong{color:var(--ink);font-weight:500}
+tbody tr:last-child td{border-bottom:none}
+tr:hover{background:var(--hover)}
+tbody tr:nth-child(even){background:rgba(0,0,0,.015)}
+tbody tr:nth-child(even):hover{background:var(--hover)}
+/* 可折叠卡片：默认收起，点标题展开（表头里的控件不触发折叠） */
+.card.collapsible > .card-hd { cursor: pointer; user-select: none; }
+.card.collapsible > .card-hd::after {
+  content: '▸ 展开'; float: right;
+  font-size:var(--fs-2); font-weight: 400; color: var(--txt3);
+}
+.card.collapsible.open > .card-hd::after { content: '▾ 收起'; }
+.card.collapsible:not(.open) > .card-bd { display: none; }
+
+/* 状态徽章 */
+.status-badge{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:10px;font-weight:600}
+.status-running{background:var(--ok-soft);color:var(--ok)}
+.status-idle{background:var(--bg);color:var(--ink-3);border:1px solid var(--line)}
+.status-deleted{background:var(--err-soft);color:var(--err)}
+.status-ended{background:var(--warn-soft);color:var(--warn)}
+
+/* 表单控件 — 白底 / 发丝边框 / accent 焦点环 */
+input,select{
+  background:var(--surface);border:1px solid var(--line);color:var(--ink);
+  padding:0 10px;height:32px;border-radius:8px;font-size:var(--fs-2);font-family:var(--font);width:100%;
+  transition:border-color .13s ease,box-shadow .13s ease;
+}
+input:focus,select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+textarea:focus{outline:none;border-color:var(--accent) !important;box-shadow:0 0 0 3px var(--accent-soft)}
+input::placeholder{color:var(--ink-3)}
+input[type="checkbox"]{accent-color:var(--accent);width:14px;height:14px}
+
+/* 按钮 */
+.btn{height:34px;padding:0 16px;border:none;border-radius:8px;font-size:var(--fs-2);font-weight:500;cursor:pointer;font-family:var(--font);transition:all .13s ease}
+.btn-pri{background:var(--ink);color:#FFFFFF}
+.btn-pri:hover{background:#2A2E36}
+.btn-ghost{background:var(--surface);border:1px solid var(--line);color:var(--ink)}
+.btn-ghost:hover{border-color:#C9CDD4;background:var(--bg)}
+.btn-red{background:var(--surface);border:1px solid var(--err);color:var(--err)}
+.btn-red:hover{background:var(--err-soft)}
+.btn-sm{height:28px;padding:0 10px;font-size:var(--fs-2)}
+
+/* 状态徽章 */
+.tag{padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: 600;}   /* V22：原 padding 2px 9px，与 .badge 对齐 */
+.tag-on{background:var(--ok-soft);color:var(--ok)}
+.tag-off{background:var(--bg);color:var(--ink-3);border:1px solid var(--line)}
+/* 告警级别徽章——critical 红、warning 黄，严重告警醒目 */
+.tag-crit{background:var(--err-soft);color:var(--err)}
+.tag-warn{background:var(--warn-soft);color:var(--warn)}
+.badge{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:10px;color:var(--ink)}
+
+.inline-form{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.inline-form .wide{grid-column:span 2}
+
+/* 弹窗 — 白底 12px 圆角 + 轻遮罩 */
+.modal-overlay{display:none;position:fixed;inset:0;background:rgba(22,24,29,.42);z-index:100;align-items:center;justify-content:center}
+.modal-overlay.open{display:flex}
+.modal{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px;width:500px;max-width:calc(100vw - 32px);max-height:80vh;overflow-y:auto;box-shadow:var(--shadow-pop)}
+.modal h3{font-size:var(--fs-4);font-weight:600;letter-spacing:-0.01em;margin-bottom:14px}
+.modal .btns{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+
+/* Toast */
+.toast{padding:10px 16px;border-radius:8px;font-size:var(--fs-3);animation:in .25s ease;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow-pop);color:var(--ink)}
+.toast.ok{border-left:3px solid var(--ok)}
+.toast.err{border-left:3px solid var(--err)}
+@keyframes in{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:translateY(0)}}
+
+.copyright { color: var(--ink-3); text-decoration: none; font-size:var(--fs-2); letter-spacing: .02em; transition: color .13s ease; }
+.copyright:hover { color: var(--accent); }
+
+@media (hover: none) {
+  .btn-sm { min-width: 44px; min-height: 44px; }
+  input[type="checkbox"] { width: 20px; height: 20px; }
+}
+</style>
+<link rel="stylesheet" href="/web/design-system.css">
+<script src="/web/common.js"></script>
+</head>
+<body>
+
+<div class="top">
+  <h1>管理后台 & 监控</h1>
+  <div class="links">
+    <a href="/" class="nav-home">返回群聊</a>
+    <input class="more-toggle sr-only" type="checkbox" id="moreToggleAdmin" aria-label="展开更多导航" aria-expanded="false">
+    <label class="more-label" for="moreToggleAdmin">更多</label>
+    <div class="top-extra">
+      <a href="/kb" target="_blank" rel="noopener noreferrer">知识库</a>
+      <a href="/dashboard" target="_blank" rel="noopener noreferrer" data-feat="backend_monitor">监控</a>
+      <a href="/admin" aria-current="page">后台管理</a>
+      <label for="tokenInput" class="label-hint" style="margin-right:4px">管理令牌</label><input id="tokenInput" type="password" placeholder="管理令牌"
+        class="form-input-wide" style="width:180px;margin-right:4px">
+      <button type="button" class="btn btn-ghost btn-sm" id="btnSaveToken" style="margin-right:4px">保存令牌</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="btnRefresh">刷新</button>
+    </div>
+  </div>
+</div>
+
+<div class="main">
+  <!-- 未配置/无效管理令牌时的明显引导卡片（401 时显示） -->
+  <div class="card full" id="authBanner" style="display:none;border-left:3px solid transparent">
+    <div class="card-bd color-ink">
+      <div style="font-weight:600;color:var(--err);margin-bottom:6px;display:flex;align-items:center;gap:8px">
+        需要管理令牌才能查看数据
+        <button type="button" class="btn btn-ghost btn-sm" id="btnRetryAuth" style="color:var(--err);border-color:transparent">重试</button>
+      </div>
+      <div style="font-size:var(--fs-2);color:var(--ink-2);line-height:1.6">
+        请在顶栏输入 <code>.env</code> 中配置的 <code>ADMIN_TOKEN</code>，点击「保存令牌」后重试。<br>
+        若服务端未配置 <code>ADMIN_TOKEN</code>，管理接口仅限本机访问（127.0.0.1），请确认你是在服务器本机打开此页面。
+      </div>
+    </div>
+  </div>
+  <!-- C 轮 B0 · C-02/C-08：toast 容器随错误横幅进入文档流，≤700px 下不再浮层遮挡表单 -->
+  <div id="toastContainer" aria-live="polite" aria-atomic="true"></div>
+  <!-- 实时监控 -->
+  <div class="card">
+    <div class="card-hd">实时监控</div>
+    <div class="card-bd">
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px">
+        <div class="text-center"><div style="font-size:28px;font-weight:700;color:var(--amb)" id="dashSessions">-</div><div class="fs-10 color-txt3">活跃会话</div></div>
+        <div class="text-center"><div style="font-size:28px;font-weight:700;color:var(--cya)" id="dashTokens">-</div><div class="fs-10 color-txt3">总Token消耗</div></div>
+        <div class="text-center"><div style="font-size:28px;font-weight:700;color:var(--tea)" id="dashMsgs">-</div><div class="fs-10 color-txt3">总消息数</div></div>
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-hd">系统状态</div>
+    <div class="card-bd">
+      <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;font-size:var(--fs-2)">
+        <span>模型: <strong style="color:var(--cya)" id="dashModelCount">-</strong> 个可用</span>
+        <span>会话: <strong style="color:var(--cya)" id="dashSessCount">-</strong> 个</span>
+        <span>最后刷新: <strong class="color-txt2" id="dashRefresh">-</strong></span>
+        <button type="button" class="btn btn-sm" id="btnDiagExport" data-feat="diag_export">导出诊断包</button>
+        <button type="button" class="btn btn-pri btn-sm" id="btnCheckApis" data-feat="model_mgmt" style="margin-left:auto">检测API</button>
+      </div>
+    </div>
+  </div>
+  <div class="card full">
+    <div class="card-hd">全局默认协作策略 <span class="card-subtitle">新会话未显式配置时生效</span></div>
+    <div class="card-bd">
+      <div class="inline-form">
+        <div><label for="gMaxRounds" class="label-hint" title="含提问轮：最少 2 轮，保证至少一位成员能发言">最大轮数 max_rounds</label><input id="gMaxRounds" type="number" min="2" value="60" title="含提问轮：最少 2 轮，保证至少一位成员能发言"></div>
+        <div><label for="gModInterval" class="label-hint">主持人介入间隔（条）</label><input id="gModInterval" type="number" min="1" value="3"></div>
+        <div><label for="gModMax" class="label-hint">主持人介入上限（次）</label><input id="gModMax" type="number" min="1" value="5"></div>
+        <div><label for="gTurns" class="label-hint">单Agent发言上限（轮，空=跟随max_rounds）</label><input id="gTurns" type="number" min="1" value=""></div>
+        <div><label for="gMaxMsgs" class="label-hint">消息总量上限（空=自动）</label><input id="gMaxMsgs" type="number" min="10" value=""></div>
+        <div><label for="gSummaryChars" class="label-hint">历史摘要长度（字符）</label><input id="gSummaryChars" type="number" min="200" value="1500"></div>
+        <div><label for="gHistoryMsgs" class="label-hint">历史注入条数（条）</label><input id="gHistoryMsgs" type="number" min="1" value="60"></div>
+        <div style="display:flex;align-items:flex-end"><button type="button" class="btn btn-pri" id="btnSaveGlobalStrategy" style="width:100%">保存全局策略</button></div>
+      </div>
+    </div>
+  </div>
+  <!-- 主持人提示词 / 调派成员提示词 / 人设模板库 三卡合并为一卡 -->
+  <div class="card full">
+    <div class="card-hd">提示词与人设模板
+      <span class="card-subtitle">两条提示词按模式各自生效（留空用默认模板）；模板库是「可复用的人设正文」，套用后写入模型的人设字段</span>
+    </div>
+    <div class="card-bd">
+      <label for="mpOverride" style="font-weight:600;font-size:var(--fs-2);color:var(--txt);display:block;margin-bottom:8px;cursor:inherit">
+        主持人提示词自定义
+        <span class="card-subtitle">仅自由讨论模式生效；留空使用默认模板，机制指令与匿名约束仍强制追加</span>
+      </label>
+      <textarea id="mpOverride" rows="5" placeholder="留空使用默认主持人提示词。填写后整体替换默认模板。" style="width:100%;background:var(--surf);border:1px solid var(--brd);color:var(--txt);padding:8px 10px;border-radius:8px;font-size:var(--fs-2);font-family:var(--font);resize:vertical"></textarea>
+      <div style="margin-top:10px;display:flex;gap:8px;align-items:center">
+        <button type="button" class="btn btn-pri btn-sm" id="btnSaveModeratorPrompt">保存覆盖</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="btnRestoreModeratorPrompt">恢复默认</button>
+        <span class="fs-10 color-txt3">保存后对新开始的自由讨论生效，运行中的会话不受影响</span>
+      </div>
+      <details style="margin-top:10px;font-size:11px;color:var(--txt2)">
+        <summary style="cursor:pointer;color:var(--txt3)">查看默认模板</summary>
+        <pre id="mpDefault" style="white-space:pre-wrap;margin-top:6px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;font-size:11px;color:var(--txt2)"></pre>
+      </details>
+
+      <label for="dpOverride" style="font-weight:600;font-size:var(--fs-2);color:var(--txt);display:block;margin:18px 0 8px;padding-top:14px;border-top:1px solid var(--line);cursor:inherit">
+        调派成员提示词自定义
+        <span class="card-subtitle">仅任务调派模式生效；留空使用默认模板，自定义 prompt 的模型仍以模型级配置优先</span>
+      </label>
+      <textarea id="dpOverride" rows="5" placeholder="留空使用默认调派成员提示词。填写后整体替换默认模板（{brand} {specialty} {mod_brand} 占位符仍会替换）。" style="width:100%;background:var(--surf);border:1px solid var(--brd);color:var(--txt);padding:8px 10px;border-radius:8px;font-size:var(--fs-2);font-family:var(--font);resize:vertical"></textarea>
+      <div style="margin-top:10px;display:flex;gap:8px;align-items:center">
+        <button type="button" class="btn btn-pri btn-sm" id="btnSaveDispatchAgentPrompt">保存覆盖</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="btnRestoreDispatchAgentPrompt">恢复默认</button>
+        <span class="fs-10 color-txt3">保存后对新开始的任务调派生效，运行中的会话不受影响</span>
+      </div>
+      <details style="margin-top:10px;font-size:11px;color:var(--txt2)">
+        <summary style="cursor:pointer;color:var(--txt3)">查看默认模板</summary>
+        <pre id="dpDefault" style="white-space:pre-wrap;margin-top:6px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;font-size:11px;color:var(--txt2)"></pre>
+      </details>
+
+      <!-- N11：人设模板库 + 场景预设（模板 批量套用到 model_configs.persona） -->
+      <div data-feat="persona_template">
+        <div style="font-weight:600;font-size:var(--fs-2);color:var(--txt);margin:18px 0 8px;padding-top:14px;border-top:1px solid var(--line)">人设模板库
+          <span class="card-subtitle">模板是「可复用的人设正文」，套用后写入模型的人设字段</span>
+          <button class="btn btn-ghost btn-sm ml-12" type="button" id="btnNewTpl">+ 新建模板</button>
+        </div>
+        <div style="font-size:11px;color:var(--txt3);margin-bottom:10px">
+          <strong>场景预设</strong>：把同一「场景」下的一组模板，批量套用到各自适用模型（<em>会覆盖这些模型现有的人设</em>，套用前会先给预览确认）。
+        </div>
+        <div id="tplSceneBar" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"></div>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th scope="col">名称</th><th scope="col">场景</th><th scope="col">适用模型</th><th scope="col">正文</th><th scope="col">操作</th></tr></thead>
+            <tbody id="tplTable"><tr><td colspan="5" class="text-center-muted">加载中...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 客户端显示选项 -->
+  <div class="card full" data-feat="client_display">
+    <div class="card-hd">客户端显示选项 <span class="card-subtitle">勾选后显示在群聊客户端（更改即时生效，无需保存按钮）</span></div>
+    <div id="cdSaveWarn" style="display:none;margin:8px 0 0;padding:6px 10px;border-radius:6px;background:var(--err-soft,#fdecec);color:var(--err);font-size:var(--fs-2)">
+      显示选项保存失败，改动未生效——勾选已为你保留
+      <button type="button" class="btn btn-ghost btn-sm" id="cdRetryBtn" style="margin-left:8px;color:var(--err)">重试</button>
+    </div>
+    <div class="card-bd">
+      <fieldset style="display:flex;gap:24px;flex-wrap:wrap;border:none;padding:0;margin:0">
+        <legend style="font-size:var(--fs-2);color:var(--txt3);margin-bottom:8px;font-weight:600">显示选项</legend>
+        <label class="checkbox-label">
+          <input type="checkbox" id="dispCurrentCost" data-action="save-client-display"> ⏱ 当前消耗（Token/消息数）
+        </label>
+        <label class="checkbox-label">
+          <input type="checkbox" id="dispStrategy" data-action="save-client-display"> 协作策略（轮数/介入参数）
+        </label>
+        <label class="checkbox-label">
+          <input type="checkbox" id="dispModels" data-action="save-client-display"> 参与模型（模型开关与主持人选择）
+        </label>
+        <label class="checkbox-label">
+          <input type="checkbox" id="dispSelections" data-action="save-client-display"> 发言决策（有记录时显示）
+        </label>
+        <label class="checkbox-label">
+          <input type="checkbox" id="dispAlerts" data-action="save-client-display"> 告警（有告警时显示）
+        </label>
+        <label class="checkbox-label">
+          <input type="checkbox" id="dispSkillUpload" data-action="save-client-display"> Skill 上传入口（前端可自行导入 Skill）
+        </label>
+        <label class="checkbox-label">
+          <input type="checkbox" id="dispTodoExtract" data-action="save-client-display"> 待办生成（讨论结束后自动识别待办，识别到才由主持人发一条导出消息；默认关，开着每场讨论会多跑一次 LLM）
+        </label>
+        <label class="checkbox-label">
+          <input type="checkbox" id="dispAngleDiff" data-action="save-client-display"> 视角差异分歧（主持人总结：全员结论一致时也区分「事实分歧」与「视角侧重点差异」；默认关）
+        </label>
+        <label class="checkbox-label">
+          <input type="checkbox" id="dispExport" data-action="save-client-display"> 导出（工具栏「导出」按钮）
+        </label>
+        <label class="checkbox-label">
+          <input type="checkbox" id="dispTasks" data-action="save-client-display"> 任务看板（任务调派模式显示）
+        </label>
+        <!-- 知识库三项从独立卡并入本卡（同一套「客户端显示选项」） -->
+        <label class="checkbox-label">
+          <input type="checkbox" id="dispKbEntry" data-action="save-client-display"> 知识库页面入口（顶栏链接）
+        </label>
+        <label class="checkbox-label">
+          <input type="checkbox" id="dispKbContext" data-action="save-client-display"> 按知识库总结发起讨论（输入框入口，N24）
+        </label>
+        <label class="checkbox-label">
+          <input type="checkbox" id="dispKbExport" data-action="save-client-display"> 知识库导出（/kb 页导出按钮）
+        </label>
+      </fieldset>
+      <div style="font-size:11px;color:var(--txt3);margin-top:10px">
+        关闭「知识库」相关开关只隐藏入口，已有数据与接口不受影响（与打包期的功能裁剪是两套：这里随时可切）。
+      </div>
+    </div>
+  </div>
+
+  <!-- 模型管理 -->
+  <div class="card full" data-feat="model_mgmt">
+    <div class="card-hd">模型管理 <span class="card-subtitle">自定义名称后，用户端只显示自定义名称</span></div>
+    <div class="card-bd">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+        <span style="font-size:var(--fs-2);color:var(--txt2)">共 <strong id="modelCount">-</strong> 个模型</span>
+        <div style="display:flex;gap:8px">
+          <button type="button" class="btn btn-pri btn-sm" id="btnAddModel">+ 新增模型</button>
+        </div>
+      </div>
+      <div class="table-scroll">
+      <table>
+        <thead><tr><th scope="col">图标</th><th class="col-hide-sm">后端ID</th><th scope="col">显示名称</th><th scope="col">模型名</th><th class="col-hide-sm">人设</th><th class="col-hide-sm">能力</th><th class="col-hide-sm">成本</th><th scope="col">API Key</th><th scope="col">状态</th><th scope="col">操作</th></tr></thead>
+        <tbody id="modelTable"><tr><td colspan="10" class="text-center-muted">加载中...</td></tr></tbody>
+      </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Token 总览 -->
+  <div class="card full" data-feat="token_stats">
+    <div class="card-hd">Token 消耗总览（按模型/会话汇总）</div>
+    <div class="card-bd">
+      <div class="table-scroll">
+      <table>
+        <thead><tr><th scope="col">模型</th><th scope="col">Input Tokens</th><th scope="col">Output Tokens</th><th scope="col">合计</th><th scope="col">参与会话数</th></tr></thead>
+        <tbody id="tokenSummary"><tr><td colspan="5" class="text-center-muted">加载中...</td></tr></tbody>
+      </table>
+      </div>
+    </div>
+  </div>
+
+
+
+  <!-- 告警历史（告警代码清单见项目根目录 ALERTS.md）
+       「异常明细」并入本卡（平台级告警 + 会话级异常明细同屏） -->
+  <div class="card full" data-feat="alerts_history">
+    <div class="card-hd">告警历史
+      <button class="btn btn-ghost btn-sm ml-12" type="button" id="btnRecheckAlerts">复检未解决</button>
+    </div>
+    <div class="card-bd">
+      <table>
+        <thead><tr><th scope="col">代码</th><th scope="col">级别</th><th scope="col">标题</th><th scope="col">详情</th><th scope="col">状态</th><th scope="col">时间</th><th scope="col">操作</th></tr></thead>
+        <tbody id="alertsTable"><tr><td colspan="7" class="text-center-muted">加载中...</td></tr></tbody>
+      </table>
+
+      <!-- N12：异常明细（anomaly_log）——此前独立成卡，并入本卡 -->
+      <div data-feat="anomaly_logs" style="margin-top:18px;padding-top:14px;border-top:1px solid var(--line)">
+        <div style="font-weight:600;font-size:var(--fs-2);color:var(--txt);margin-bottom:8px">异常明细
+          <span class="card-subtitle">空输出 / 超长输出 / 复读循环 / 上下文裁剪（会话级明细，与上方平台级告警互补）</span>
+          <select id="anomalySeverity" style="margin-left:12px;background:var(--surf);border:1px solid var(--brd);color:var(--txt);padding:3px 6px;border-radius:4px;font-size:11px">
+            <option value="">全部级别</option>
+            <option value="info">info</option>
+            <option value="warning">warning</option>
+            <option value="error">error</option>
+          </select>
+        </div>
+        <table>
+          <thead><tr><th scope="col">时间</th><th scope="col">会话</th><th scope="col">成员</th><th scope="col">类型</th><th scope="col">级别</th><th scope="col">详情</th></tr></thead>
+          <tbody id="anomalyTable"><tr><td colspan="6" class="text-center-muted">加载中...</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- Skill 管理（导入/新建/启用/删除） -->
+  <div class="card full" data-feat="skill_authoring">
+    <div class="card-hd">Skill 管理
+      <span class="card-subtitle">开源 Agent Skill（SKILL.md）；会话级启用，成员按需调用</span>
+      <button class="btn btn-ghost btn-sm ml-12" type="button" id="btnNewSkill">+ 新建</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="btnImportSkillFile">导入 .md</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="btnImportSkillText">粘贴导入</button>
+      <input type="file" id="skillAdminFile" accept=".md,.markdown,.txt" style="display:none">
+    </div>
+    <div class="card-bd">
+      <div style="font-size:11px;color:var(--txt3);margin-bottom:10px">
+        常驻注入给成员的只有 <strong>名称 + 描述</strong>；正文在成员输出
+        <code>【调用Skill-名称】</code> 后按需注入其本轮上下文（用完即弃）。
+        名称/正文含底层模型名会被拒绝，含「你是 Claude/AI 助手」类身份语句会被自动剔除。
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th scope="col">名称</th><th scope="col">描述</th><th scope="col">来源</th><th scope="col">适配度</th><th scope="col">许可</th><th scope="col">启用</th><th scope="col">操作</th></tr></thead>
+          <tbody id="skillTable"><tr><td colspan="7" class="text-center-muted">加载中...</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- 会话列表（并入原「发言决策记录」独立卡；详情支持查看聊天内容） -->
+  <div class="card full collapsible" data-card-key="sessions" data-feat="token_stats">
+    <div class="card-hd">会话列表 & Token 追踪</div>
+    <div class="card-bd">
+      <div class="table-scroll">
+      <table>
+        <thead><tr><th scope="col">会话ID</th><th scope="col">名称</th><th scope="col">消息数</th><th scope="col">Token 消耗</th><th scope="col">状态</th><th scope="col">操作</th></tr></thead>
+        <tbody id="sessionTable"><tr><td colspan="6" class="text-center-muted">加载中...</td></tr></tbody>
+      </table>
+      </div>
+    </div>
+    <!-- 发言决策记录并入本卡（原独立卡已移除，id 保持不变） -->
+    <div class="card-bd" style="border-top:1px solid var(--line)">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
+        <span style="font-size:11px;font-weight:600;color:var(--txt2)">发言决策记录</span>
+        <select id="selSessionFilter" data-action="load-selections-log" style="width:200px;height:26px;font-size:11px">
+          <option value="">全部会话</option>
+        </select>
+      </div>
+      <div class="table-scroll">
+      <table>
+        <thead><tr><th scope="col">会话</th><th scope="col">轮次</th><th scope="col">被选中者</th><th scope="col">方式</th><th scope="col">原因</th><th scope="col">时间</th></tr></thead>
+        <tbody id="selectionsTable"><tr><td colspan="6" class="text-center-muted">加载中...</td></tr></tbody>
+      </table>
+      </div>
+    </div>
+  </div>
+
+
+</div>
+
+
+<!-- 模型编辑弹窗 -->
+<div class="modal-overlay" id="modelModal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <h3 id="modalTitle">编辑模型</h3>
+    <div class="inline-form">
+      <div><label for="mId" class="label-hint">后端 ID</label><input id="mId" placeholder="my-model"></div>
+      <div><label for="mName" class="label-hint">显示名称 </label><input id="mName" placeholder="孙悟空"></div>
+      <div class="wide"><label for="mKey" class="label-hint">API Key <span style="font-weight:400">（显示掩码=保持不变；清空=删除该 Key）</span></label><input id="mKey" type="password" placeholder="sk-..."></div>
+      <div class="wide"><label for="mUrl" class="label-hint">Base URL</label><input id="mUrl" placeholder="https://api.xxx.com/v1"></div>
+      <div><label for="mModel" class="label-hint">模型名</label>
+        <div style="display:flex;gap:6px">
+          <input id="mModel" placeholder="gpt-4o-mini" style="flex:1;min-width:0">
+          <!-- 查询上游 OpenAI 兼容 /models，列出可用模型供选择 -->
+          <button class="btn btn-ghost btn-sm white-space-nowrap" type="button" id="btnFetchModels" title="调用该 Base URL 的 /models 接口，列出可用模型">拉取</button>
+        </div>
+      </div>
+      <div class="wide" id="mModelPickWrap" style="display:none">
+        <label for="mModelPick" class="label-hint">可用模型 <span style="font-weight:400">（选择后自动填入上方「模型名」）</span></label>
+        <select id="mModelPick" style="width:100%;background:var(--surf);border:1px solid var(--brd);color:var(--txt);padding:7px 10px;border-radius:4px;font-size:var(--fs-2);font-family:var(--font)">
+          <option value="">从查询结果选择…</option>
+        </select>
+      </div>
+      <div><label for="mIcon" class="label-hint">图标</label><input id="mIcon" placeholder=""></div>
+      <div><label for="mColor" class="label-hint">颜色</label><input id="mColor" type="color" style="height:35px;padding:2px"></div>
+      <div class="wide"><label for="mSpec" class="label-hint">专长描述</label><input id="mSpec" placeholder="深度推理（建议 4 字内，客户端窄栏完整显示）"></div>
+      <div><label for="mCapability" class="label-hint">能力评级（dispatch 内参）</label><input id="mCapability" placeholder="强推理"></div>
+      <div><label for="mCost" class="label-hint">成本评级（dispatch 内参）</label><input id="mCost" placeholder="￥￥"></div>
+      <div><label for="mTemperature" class="label-hint">Temperature（空=默认）</label><input id="mTemperature" type="number" step="0.1" min="0" max="2" placeholder="空=默认"></div>
+      <!-- 推理强度三档（OpenAI 标准参数 reasoning_effort；关闭=不发送） -->
+      <div><label for="mReasoningEffort" class="label-hint">推理强度 <span style="font-weight:400">（关闭=不发送该参数）</span></label>
+        <select id="mReasoningEffort" style="width:100%;background:var(--surf);border:1px solid var(--brd);color:var(--txt);padding:7px 10px;border-radius:4px;font-size:var(--fs-2);font-family:var(--font)">
+          <option value="">关闭（默认）</option>
+          <option value="medium">中</option>
+          <option value="max">Max</option>
+        </select>
+      </div>
+      <div><label for="mSort" class="label-hint">排序</label><input id="mSort" type="number" value="0"></div>
+      <div class="wide"><label for="mPersona" class="label-hint">人设（性格/角色/说话风格，附加在系统提示词后）</label><textarea id="mPersona" rows="2" placeholder="例如：你是资深架构师，说话严谨简洁，喜欢用类比解释复杂概念。留空则不启用。" style="background:var(--surf);border:1px solid var(--brd);color:var(--txt);padding:7px 10px;border-radius:4px;font-size:var(--fs-2);font-family:var(--font);width:100%;resize:vertical"></textarea>
+        <!-- N11：与模板库互通（模板最终就是写进这个 textarea） -->
+        <div style="display:flex;gap:8px;align-items:center;margin-top:6px">
+          <label for="mPersonaTpl" class="label-hint" style="white-space:nowrap">从模板填入人设</label>
+          <select id="mPersonaTpl" style="flex:1;background:var(--surf);border:1px solid var(--brd);color:var(--txt);padding:5px 8px;border-radius:4px;font-size:11px;font-family:var(--font)">
+            <option value="">从人设模板填入…</option>
+          </select>
+          <button type="button" class="btn btn-ghost btn-sm" id="btnSaveAsTpl" title="把当前 textarea 的内容存成一条模板">存为模板</button>
+        </div>
+      </div>
+      <div class="wide"><label for="mCustomPrompt" class="label-hint">自定义 System Prompt（完整覆盖默认模板，匿名化约束自动追加）</label><textarea id="mCustomPrompt" rows="4" placeholder="留空则使用默认模板（默认模板 + 人设）。填写后整体替换默认提示词，但仍会追加身份保密约束。" style="background:var(--surf);border:1px solid var(--brd);color:var(--txt);padding:7px 10px;border-radius:4px;font-size:var(--fs-2);font-family:var(--font);width:100%;resize:vertical"></textarea></div>
+      <div style="display:flex;align-items:flex-end"><label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:var(--fs-2)"><input type="checkbox" id="mEnabled" checked class="width-auto"> 启用</label></div>
+    </div>
+    <div class="btns">
+      <button type="button" class="btn btn-ghost" id="btnCancelModel">取消</button>
+      <button type="button" class="btn btn-pri" id="btnSave">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 任务重派弹窗 -->
+<div class="modal-overlay" id="reassignModal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="reassignTitle">
+    <h3 id="reassignTitle">⟳ 重派任务</h3>
+    <select id="reassignSelect" aria-label="选择新的负责人"></select>
+    <div class="btns">
+      <button type="button" class="btn btn-ghost" id="btnCancelReassign">取消</button>
+      <button type="button" class="btn btn-pri" id="btnConfirmReassign">确定重派</button>
+    </div>
+  </div>
+</div>
+
+<!-- N11：人设模板编辑弹窗 -->
+<div class="modal-overlay" id="tplModal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="tplTitle">
+    <h3 id="tplTitle">编辑人设模板</h3>
+    <div style="display:grid;gap:10px">
+      <div><label for="tplName" class="label-hint">模板名称 </label>
+        <input id="tplName" maxlength="40" placeholder="例如：风险清单式发言" style="width:100%;background:var(--surf);border:1px solid var(--brd);color:var(--txt);padding:7px 10px;border-radius:4px;font-size:var(--fs-2)"></div>
+      <div><label for="tplScene" class="label-hint">场景（同场景可一键批量套用；留空 = 不进任何场景预设）</label>
+        <input id="tplScene" maxlength="40" list="tplSceneList" placeholder="例如：应急决策" style="width:100%;background:var(--surf);border:1px solid var(--brd);color:var(--txt);padding:7px 10px;border-radius:4px;font-size:var(--fs-2)">
+        <datalist id="tplSceneList"></datalist></div>
+      <div><label class="label-hint" id="tplHintsLabel">适用模型（<strong>一个都不勾 = 全部启用模型</strong>）</label>
+        <div id="tplHints" role="group" aria-labelledby="tplHintsLabel" style="display:flex;flex-wrap:wrap;gap:10px;margin-top:4px;font-size:var(--fs-2)"></div></div>
+      <div><label for="tplBody" class="label-hint">正文 （套用时整体写入人设字段，含模型名会被拒绝）</label>
+        <textarea id="tplBody" rows="6" placeholder="例如：发言先给结论，再列 2-3 条风险与对应处置动作，避免长篇铺陈。" style="width:100%;background:var(--surf);border:1px solid var(--brd);color:var(--txt);padding:7px 10px;border-radius:4px;font-size:var(--fs-2);font-family:var(--font);resize:vertical"></textarea></div>
+    </div>
+    <div class="btns">
+      <button type="button" class="btn btn-ghost" id="btnCancelTpl">取消</button>
+      <button type="button" class="btn btn-pri" id="btnSaveTpl">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- Skill 新建/编辑弹窗 -->
+<div class="modal-overlay" id="skillModal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="skillTitle">
+    <h3 id="skillTitle">新建 Skill</h3>
+    <div style="display:grid;gap:10px">
+      <div><label for="skillName" class="label-hint">名称 </label>
+        <input id="skillName" maxlength="40" placeholder="例如：结构化复盘" style="width:100%;background:var(--surf);border:1px solid var(--brd);color:var(--txt);padding:7px 10px;border-radius:4px;font-size:var(--fs-2)"></div>
+      <div><label for="skillDesc" class="label-hint">描述（常驻注入给成员的一句话）</label>
+        <input id="skillDesc" maxlength="300" placeholder="例如：四步法把讨论收敛成可执行复盘" style="width:100%;background:var(--surf);border:1px solid var(--brd);color:var(--txt);padding:7px 10px;border-radius:4px;font-size:var(--fs-2)"></div>
+      <div><label for="skillBody" class="label-hint">正文 （成员调用后才注入，含模型名会被拒绝）</label>
+        <textarea id="skillBody" rows="8" placeholder="具体步骤与判据…" style="width:100%;background:var(--surf);border:1px solid var(--brd);color:var(--txt);padding:7px 10px;border-radius:4px;font-size:var(--fs-2);font-family:var(--font);resize:vertical"></textarea></div>
+      <div><label for="skillLicense" class="label-hint">许可（留档用：Apache-2.0/MIT 才可随副本分发）</label>
+        <input id="skillLicense" maxlength="80" placeholder="例如：MIT" style="width:100%;background:var(--surf);border:1px solid var(--brd);color:var(--txt);padding:7px 10px;border-radius:4px;font-size:var(--fs-2)"></div>
+    </div>
+    <div class="btns">
+      <button type="button" class="btn btn-ghost" id="btnCancelSkill">取消</button>
+      <button type="button" class="btn btn-pri" id="btnSaveSkill">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 粘贴导入 SKILL.md -->
+<div class="modal-overlay" id="skillImportModal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="skillImportTitle">
+    <h3 id="skillImportTitle">粘贴导入 SKILL.md</h3>
+    <textarea id="skillImportText" rows="12" placeholder="---&#10;name: 技能名&#10;description: 一句话说明&#10;---&#10;&#10;正文…" style="width:100%;background:var(--surf);border:1px solid var(--brd);color:var(--txt);padding:7px 10px;border-radius:4px;font-size:var(--fs-2);font-family:var(--mono);resize:vertical"></textarea>
+    <div class="btns">
+      <button type="button" class="btn btn-ghost" id="btnCancelSkillImport">取消</button>
+      <button type="button" class="btn btn-pri" id="btnConfirmSkillImport">导入</button>
+    </div>
+  </div>
+</div>
+
+<!-- API 检测结果弹窗 -->
+<div class="modal-overlay" id="apiCheckModal">
+  <div class="modal" role="dialog" aria-modal="true" aria-label="API 连通性检测">
+    <h3>API 连通性检测</h3>
+    <div id="apiCheckBody" style="font-size:var(--fs-2);color:var(--txt2)">检测中…（约 30 秒，逐个模型真实调用）</div>
+    <div class="btns"><button type="button" class="btn btn-ghost btn-close-modal">关闭</button></div>
+  </div>
+</div>
+
+<!-- 会话详情弹窗（Token 明细 + 任务操作 + 策略 + 总结 + 发言决策） -->
+<div class="modal-overlay" id="tokenModal">
+  <div class="modal" style="width:640px" role="dialog" aria-modal="true" aria-labelledby="sessionDetailTitle">
+    <h3 id="sessionDetailTitle">会话详情</h3>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;font-size:11px;margin-bottom:14px" id="sessionDetailMeta"></div>
+
+    <div class="mb-12">
+      <div class="section-title">任务看板（操作后群聊中会以主持人名义通知）</div>
+      <div id="sessionTasks" class="color-txt3">加载中...</div>
+    </div>
+
+    <!-- B10 修复：会话文件管理（后端 DELETE 早已存在，此前前端无任何入口） -->
+    <div class="mb-12">
+      <div class="section-title">会话文件（删除后不可恢复）</div>
+      <div id="sessionFiles" class="color-txt3">加载中...</div>
+    </div>
+
+    <div class="mb-12">
+      <div class="section-title">讨论总结</div>
+      <div id="sessionSummaryText" style="color:var(--txt2);line-height:1.5;max-height:120px;overflow-y:auto">加载中...</div>
+    </div>
+
+    <!-- 详情直接可看聊天内容（此前只有「讨论总结」） -->
+    <div class="mb-12">
+      <div class="section-title">聊天内容
+        <span style="font-weight:400;color:var(--txt3)">（按时间正序，最多 200 条）</span></div>
+      <div id="sessionChat" style="color:var(--txt2);line-height:1.5;max-height:260px;overflow-y:auto;border:1px solid var(--brd);border-radius:4px;padding:8px 10px">加载中...</div>
+    </div>
+
+    <div class="mb-12">
+      <div class="section-title">Token 明细</div>
+      <table>
+        <thead><tr><th scope="col">模型</th><th scope="col">Input</th><th scope="col">Output</th><th scope="col">调用次数</th></tr></thead>
+        <tbody id="tokenDetail"></tbody>
+      </table>
+    </div>
+
+    <div class="mb-12">
+      <div class="section-title">本会话发言决策</div>
+      <div id="sessionSelections" style="max-height:140px;overflow-y:auto;color:var(--txt2)">—</div>
+    </div>
+
+    <div class="btns"><button type="button" class="btn btn-ghost btn-close-modal">关闭</button></div>
+  </div>
+</div>
+
+<script>
+const API = '/api/admin';
+const SKILL_API = '/api/skills';// Skill 路由不在 /api/admin 下（客户端信任级）
+let _modelsCache = [];// N11：模型列表缓存（人设模板的「适用模型」勾选与名称显示）
+
+// ── 管理令牌：sessionStorage 保存（不放 localStorage
+// 减少同源 XSS 后的长期提权面；同标签页内群聊页与管理页共享）──
+const TOKEN_KEY = 'admin_token';
+let adminToken = sessionStorage.getItem(TOKEN_KEY) || '';
+document.getElementById('tokenInput').value = adminToken;
+
+function saveToken() {
+  adminToken = document.getElementById('tokenInput').value.trim();
+  if (adminToken) sessionStorage.setItem(TOKEN_KEY, adminToken);
+  else sessionStorage.removeItem(TOKEN_KEY);
+  toast('令牌已保存（仅当前标签页有效，关闭标签页即失效）');
+  refreshAll();
+}
+
+async function apiFetch(path, options = {}, timeoutMs = 15000) {
+  const headers = { ...(options.headers || {}) };
+  if (adminToken) headers['X-Admin-Token'] = adminToken;
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), timeoutMs);
+  let res;
+  try {
+    res = await fetch(path, { ...options, headers, signal: ctrl.signal });
+  } catch (e) {
+    clearTimeout(t);
+    if (e.name === 'AbortError') throw new Error('请求超时');
+    throw e;
+  }
+  clearTimeout(t);
+  if (res.status === 401) {
+ //  删掉「无令牌早退」后，无/错令牌时 refreshAll 一次
+ // 并发 11 个请求会全部 401——若每个都弹 toast + focus 输入框，15s 轮询会把
+ // 提示刷满、并从用户正在编辑的控件抢焦点。只在横幅尚未显示（首次 401）时提示。
+    const _authBanner = document.getElementById('authBanner');
+    const _first401 = !_authBanner || _authBanner.style.display === 'none';
+    if (_first401) {
+      toast('管理令牌无效，请重新输入并保存 ', false);
+      const input = document.getElementById('tokenInput');
+      input.focus();
+      input.style.borderColor = 'var(--line-ui)';
+    }
+ // 明显的引导卡片，新用户不再面对满屏「加载失败」
+    if (_authBanner) _authBanner.style.display = '';
+    throw new Error('管理令牌无效');
+  }
+  if (!res.ok) {
+ // 非 401 的非 2xx 一并抛错（此前静默返回导致写操作"假成功"）
+ // 修复Pydantic 422 的 detail 是**数组**，此前
+ // `new Error(数组)` 渲染成 [object Object]——拍平出可读信息
+    let detail = (await res.json().catch(() => null))?.detail;
+    if (Array.isArray(detail)) {
+      detail = detail.map(x => (x && x.msg) ? x.msg : JSON.stringify(x)).join('；');
+    }
+    const err = new Error(detail || 'HTTP ' + res.status);
+    err.status = res.status;
+    throw err;
+  }
+  if (res.ok) document.getElementById('authBanner').style.display = 'none';
+  return res;
+}
+
+// 内联 JS 字符串上下文转义（onclick="fn('...')"）——
+// escapeHtml 的实体在属性解析后会被还原，' 可闭合单引号注入 JS
+/* escapeHtml/jsStr 已收敛至 /web/common.js（§七） */
+
+function toast(msg, ok=true) {
+  const container = document.getElementById('toastContainer');
+  if (!container) return;
+  const el = document.createElement('div');
+  el.className = `toast ${ok?'ok':'err'}`;
+  el.textContent = msg;
+  container.appendChild(el);
+  setTimeout(() => el.remove(), 3000);
+}
+
+// 表格按 ID 差异更新，避免全表 innerHTML 重建导致焦点/滚动丢失
+function diffUpdateTable(tbody, items, idKey, renderRow, emptyHtml) {
+  if (!items.length) {
+    tbody.innerHTML = emptyHtml;
+    return;
+  }
+ // 清除占位/加载行，避免与真实数据行共存
+  tbody.querySelectorAll('tr[data-empty], tr:not([data-id])').forEach(tr => tr.remove());
+  const existing = new Map();
+  tbody.querySelectorAll('tr[data-id]').forEach(tr => existing.set(tr.dataset.id, tr));
+  const seen = new Set();
+  let lastTr = null;
+  items.forEach(item => {
+    const id = item[idKey];
+    seen.add(id);
+    let tr = existing.get(id);
+    if (!tr) {
+      tr = document.createElement('tr');
+      tr.dataset.id = id;
+    }
+    tr.innerHTML = renderRow(item);
+ // 改前只给「新建行」定位，复用旧行只更新 innerHTML 不动
+ // 位置——置顶/排序变化后 DOM 顺序与 items 不一致（第一行置顶了仍显示在末尾）。
+ // 现在新旧行统一按 items 顺序定位：已在正确位置（前一行 nextSibling 就是它）
+ // 时 insertBefore 是 no-op，不搬动 焦点/滚动不会丢。
+    const wantBefore = lastTr ? lastTr.nextSibling : tbody.firstChild;
+    if (wantBefore !== tr) tbody.insertBefore(tr, wantBefore);
+    lastTr = tr;
+  });
+ // 删除已不存在的行
+  existing.forEach((tr, id) => { if (!seen.has(id)) tr.remove(); });
+}
+
+// B3 修复：服务端只下发脱敏值（sk-xxx***xxxx），此前的「显示/复制完整 Key」
+// 操作的全是脱敏串——复制出来不可用、显示完整 Key 名不副实，误导管理员。
+// 改为诚实的脱敏展示：编辑弹窗里 Key 留原样保存即沿用现有值。
+
+// ── 模态框焦点管理（打开记焦点 + 聚焦首控件，关闭恢复焦点）──
+let _lastFocus = null;
+function openModalFocus(overlayId) {
+  _lastFocus = document.activeElement;
+  const overlay = document.getElementById(overlayId);
+  overlay.classList.add('open');
+  const first = overlay.querySelector('.modal input:not([type=hidden]), .modal button, .modal textarea, .modal select');
+  if (first) first.focus();
+}
+function closeTopModal() {
+  const overlay = document.querySelector('.modal-overlay.open');
+  if (!overlay) return;
+  overlay.classList.remove('open');
+  if (_lastFocus) { try { _lastFocus.focus(); } catch (e) {} _lastFocus = null; }
+}
+document.addEventListener('keydown', function(e) {
+  const modal = document.querySelector('.modal-overlay.open .modal');
+  if (!modal) return;
+  if (e.key === 'Escape') { e.preventDefault(); closeTopModal(); return; }
+ // 焦点循环：Tab 在弹窗内首尾相接，不跑到背景页面
+  if (e.key === 'Tab') {
+    const focusables = [...modal.querySelectorAll('input,button,textarea,select,a[href]')]
+      .filter(el => !el.disabled && el.offsetParent !== null);
+    if (!focusables.length) return;
+    const first = focusables[0], last = focusables[focusables.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  }
+});
+
+// ── 通用页面内对话框（不再使用系统 confirm/prompt）──
+// appConfirm(msg, opts) -> Promise<bool>；appForm(title, fields, opts) -> Promise<{...}|null>
+// appResult(title, text) —— 结果展示（只读文本，点击全选，可复制）。
+// 自管理开关；Esc 在 capture 阶段拦截并 stopPropagation——避免既有全局 Esc
+// 处理器把「底层其它已打开的模态框」关掉（本弹窗优先）。
+function _appDlgEl() {
+  let el = document.getElementById('_appDlg');
+  if (el) return el;
+  el = document.createElement('div');
+  el.id = '_appDlg';
+  el.className = 'modal-overlay';
+  el.innerHTML = `<div class="modal" style="width:480px;max-width:92vw;max-height:86vh;overflow-y:auto" role="dialog" aria-modal="true">
+    <h3 id="_appDlgTitle" style="margin:0 0 6px"></h3>
+    <div id="_appDlgBody" style="font-size:var(--fs-3);color:var(--txt2);line-height:1.7;white-space:pre-wrap"></div>
+    <div id="_appDlgFields"></div>
+    <div class="btns" style="margin-top:16px;justify-content:flex-end">
+      <button type="button" class="btn btn-ghost" id="_appDlgCancel">取消</button>
+      <button type="button" class="btn btn-pri" id="_appDlgOk">确定</button>
+    </div></div>`;
+  document.body.appendChild(el);
+  el.addEventListener('mousedown', e => { if (e.target === el && el._finish) el._finish(null); });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    const d = document.getElementById('_appDlg');
+    if (!d || !d.classList.contains('open') || !d._finish) return;
+    e.preventDefault(); e.stopPropagation();
+    d._finish(null);
+  }, true);
+  return el;
+}
+const _ADLG_STYLE = 'width:100%;box-sizing:border-box;background:var(--surf);border:1px solid var(--brd);color:var(--txt);padding:7px 10px;border-radius:4px;font-size:var(--fs-3)';
+function _appDlgFieldHtml(f, i) {
+  const id = '_appDlgF' + i;
+  const lab = `<label style="display:block;font-size:var(--fs-2);color:var(--txt3);margin:10px 0 4px">${escapeHtml(f.label || '')}${f.required ? ' ' : ''}</label>`;
+  let ctl;
+  if (f.type === 'textarea')
+    ctl = `<textarea id="${id}" rows="${f.rows || 4}" placeholder="${escapeHtml(f.placeholder || '')}" style="${_ADLG_STYLE};font-family:var(--mono)"></textarea>`;
+  else if (f.type === 'select')
+    ctl = `<select id="${id}" style="${_ADLG_STYLE}">${(f.options || []).map(o => `<option value="${escapeHtml(String(o.value))}"${String(o.value) === String(f.value) ? ' selected' : ''}>${escapeHtml(o.label)}</option>`).join('')}</select>`;
+  else
+    ctl = `<input id="${id}" type="${f.type || 'text'}"${f.type === 'number' ? ` min="${f.min != null ? f.min : 0}" step="${f.step || 1}"` : ''} value="${escapeHtml(f.value != null ? String(f.value) : '')}" placeholder="${escapeHtml(f.placeholder || '')}" style="${_ADLG_STYLE}">`;
+  return lab + ctl + (f.hint ? `<div style="font-size:11px;color:var(--txt3);margin-top:4px">${f.hint}</div>` : '');
+}
+function _appDlgCollect(fields) {
+  const out = {};
+  for (let i = 0; i < fields.length; i++) {
+    const f = fields[i];
+    const el = document.getElementById('_appDlgF' + i);
+    let v = el ? el.value : '';
+    if (typeof v === 'string') v = v.trim();
+    if (f.required && !v) throw new Error(`请填写「${f.label}」`);
+    if (f.type === 'number' && v !== '') {
+      v = parseInt(v, 10);
+      if (isNaN(v)) throw new Error(`「${f.label}」必须是数字`);
+      if (f.min != null && v < f.min) throw new Error(`「${f.label}」不能小于 ${f.min}`);
+    } else if (f.type === 'number') {
+      v = (f.value != null ? f.value : 0);
+    }
+    out[f.key] = v;
+  }
+  return out;
+}
+function _appDlgPrepare(title, message, fieldsHtml, okText, danger, resolve, collect) {
+  const el = _appDlgEl();
+  document.getElementById('_appDlgTitle').textContent = title;
+  const body = document.getElementById('_appDlgBody');
+ // 自检修正（XSS）：消息里插入了用户可控数据（Skill/模板名、人设预览等）——
+ // 必须 textContent（原 innerHTML 会让 `<img onerror>` 类名称在管理页执行
+ // 旧系统 confirm 是纯文本无此问题，替换弹窗时不能引入回归）。换行交给 pre-wrap。
+  body.textContent = message || '';
+  body.style.display = message ? '' : 'none';
+  document.getElementById('_appDlgFields').innerHTML = fieldsHtml || '';
+  document.getElementById('_appDlgCancel').style.display = '';
+  const ok = document.getElementById('_appDlgOk');
+  ok.textContent = okText || '确定';
+  ok.style.cssText = danger ? 'background:var(--err);border-color:transparent;color:#fff' : '';
+  const finish = v => {
+    if (!el._finish) return;
+    el._finish = null;
+    el.classList.remove('open');
+    resolve(v);
+  };
+  el._finish = finish;
+  document.getElementById('_appDlgCancel').onclick = () => finish(null);
+  ok.onclick = () => {
+    try {
+      const v = collect ? collect() : true;
+      if (v === null) return;// 校验未过：保持打开
+      finish(v);
+    } catch (e) { toast(e.message || '输入有误', false); }
+  };
+ // 回车 = 确定（多行 textarea 不劫持，留给换行）；Esc 由容器级 capture 处理
+  el.onkeydown = ev => {
+    if (ev.key !== 'Enter') return;
+    if (ev.target && ev.target.tagName === 'TEXTAREA') return;
+    ev.preventDefault();
+    ok.click();
+  };
+  el.classList.add('open');
+  const first = el.querySelector('#_appDlgFields input:not([type=hidden]), #_appDlgFields textarea, #_appDlgFields select') || ok;
+  setTimeout(() => { try { first.focus(); if (first.select) first.select(); } catch (e) {} }, 30);
+  return el;
+}
+function appConfirm(message, opts) {
+  opts = opts || {};
+  return new Promise(resolve => {
+    _appDlgPrepare(opts.title || '确认操作', message, '', opts.okText || '确定', !!opts.danger, resolve, null);
+  });
+}
+function appForm(title, fields, opts) {
+  opts = opts || {};
+  return new Promise(resolve => {
+    _appDlgPrepare(title, opts.message || '', fields.map(_appDlgFieldHtml).join(''),
+                   opts.okText || '确定', false, resolve, () => _appDlgCollect(fields));
+  });
+}
+function appResult(title, text, opts) {
+  opts = opts || {};
+  const el = _appDlgEl();
+  document.getElementById('_appDlgTitle').textContent = title;
+  const body = document.getElementById('_appDlgBody');
+  body.textContent = opts.hint || '下方文本已全选，可直接 Ctrl+C 复制';
+  body.style.display = '';
+  document.getElementById('_appDlgFields').innerHTML =
+    `<textarea id="_appDlgRes" rows="${opts.rows || 10}" readonly style="${_ADLG_STYLE};font-family:var(--mono);margin-top:8px">${escapeHtml(text)}</textarea>`;
+  document.getElementById('_appDlgCancel').style.display = 'none';
+  const ok = document.getElementById('_appDlgOk');
+  ok.textContent = '关闭';
+  ok.style.cssText = '';
+  const close = () => {
+    if (!el._finish) return;
+    el._finish = null;
+    el.classList.remove('open');
+ // 自检修正（jsdom 实测）：结果态隐藏了「取消」——关闭时即刻恢复
+ // 不把脏状态留给下一个弹窗（prepare 也会重置，这里是双保险）。
+    const c = document.getElementById('_appDlgCancel');
+    if (c) c.style.display = '';
+  };
+  el._finish = close;
+  ok.onclick = close;
+  el.classList.add('open');
+  const ta = document.getElementById('_appDlgRes');
+  setTimeout(() => { try { ta.focus(); ta.select(); } catch (e) {} }, 30);
+}
+
+function renderModelRow(m) {
+ // 动态片段与静态 HTML 分离——每个动态片段显式 escapeHtml，不再混合硬编码
+  const personaText = (m.persona || '').slice(0, 20) || '-';
+  const personaCell = escapeHtml(personaText)
+    + (m.custom_prompt ? ' <span style="color:var(--amb);font-size:10px" aria-label="含自定义Prompt">自定义</span>' : '');
+  const personaTitle = (m.persona || '') + (m.custom_prompt ? '【含自定义Prompt】' : '');
+  const keyFull = m.api_key || '';
+ // B3 修复：诚实展示脱敏值——不提供假「显示/复制完整 Key」。
+ // 编辑弹窗中 Key 输入框保持脱敏值不动保存，后端即沿用原 Key。
+  const keyCell = keyFull
+    ? `<span class="key-mask" style="font-size:10px;color:var(--txt2)"
+         title="已脱敏显示；编辑时保持原样保存即沿用现有 Key">${escapeHtml(keyFull)}</span>`
+    : '<span class="color-txt3">-</span>';
+  return `
+    <td style="font-size:var(--fs-5)">${escapeHtml(m.icon||'')}</td>
+    <td class="col-hide-sm"><code class="fs-11">${escapeHtml(m.id)}</code></td>
+    <td><strong>${escapeHtml(m.display_name)}</strong></td>
+    <td style="font-family:var(--mono);font-size:11px">${escapeHtml(m.model_name||'-')}</td>
+    <td class="col-hide-sm" style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${escapeHtml(personaTitle)}">${personaCell}</td>
+    <td class="col-hide-sm fs-11">${escapeHtml(m.capability || '-')}</td>
+    <td class="col-hide-sm fs-11">${escapeHtml(m.cost || '-')}</td>
+    <td style="font-family:var(--mono);font-size:10px;max-width:200px;overflow:hidden;text-overflow:ellipsis">${keyCell}</td>
+    <td><span class="tag ${m.is_enabled?'tag-on':'tag-off'}">${m.is_enabled?'启用':'禁用'}</span></td>
+    <td>
+      <button type="button" class="btn btn-ghost btn-sm" data-action="edit-model" data-id="${escapeHtml(m.id)}" aria-label="编辑模型 ${escapeHtml(m.display_name)}">编辑</button>
+      <button type="button" class="btn btn-red btn-sm" data-action="delete-model" data-id="${escapeHtml(m.id)}" aria-label="删除模型 ${escapeHtml(m.display_name)}">删除</button>
+    </td>`;
+}
+
+async function loadModels() {
+  try {
+    const res = await apiFetch(`${API}/models`);
+    const data = await res.json();
+    _modelsCache = data.models || [];// N11：模板「适用模型」勾选项与名称显示共用
+    const tbody = document.getElementById('modelTable');
+    document.getElementById('modelCount').textContent = data.models.length;
+    diffUpdateTable(tbody, data.models, 'id', renderModelRow,
+      '<tr data-empty="1"><td class="text-center-muted p-20-0" colspan="10">暂无模型配置</td></tr>');
+  } catch(e) { document.getElementById('modelTable').innerHTML = '<tr data-empty="1"><td class="text-center-muted color-err p-20-0" colspan="10">—</td></tr>'; }
+}
+
+function renderSessionRow(s) {
+  return `
+    <td><code style="font-size:10px">${escapeHtml(s.id.slice(0,12))}...</code></td>
+    <td>${escapeHtml(s.name||'-')}</td>
+    <td>${s.msg_count||0}</td>
+    <td><span class="badge">${(s.total_tokens||0).toLocaleString()}</span></td>
+    <td><span class="status-badge ${s.status==='active'?'status-running':s.status==='deleted'?'status-deleted':s.status==='idle'?'status-idle':'status-ended'}">${s.status==='active'?'运行中':(s.status==='deleted'?'已删除':'已结束')}</span></td>
+    <td><button type="button" class="btn btn-ghost btn-sm" data-action="show-session-detail" data-id="${escapeHtml(s.id)}">详情</button></td>`;
+}
+
+async function loadSessions() {
+  try {
+    const res = await apiFetch(`${API}/sessions`);
+    const data = await res.json();
+    const tbody = document.getElementById('sessionTable');
+    diffUpdateTable(tbody, data.sessions || [], 'id', renderSessionRow,
+      '<tr data-empty="1"><td class="text-center-muted p-20-0" colspan="6">暂无会话</td></tr>');
+ // 发言决策筛选下拉（保留当前选中值）
+    const filter = document.getElementById('selSessionFilter');
+    if (filter) {
+      const current = filter.value;
+      filter.innerHTML = '<option value="">全部会话</option>' + (data.sessions || []).map(s =>
+        `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name || s.id.slice(0, 8))}</option>`).join('');
+      if ([...filter.options].some(o => o.value === current)) filter.value = current;
+    }
+  } catch(e) { document.getElementById('sessionTable').innerHTML = '<tr data-empty="1"><td class="text-center-muted color-err p-20-0" colspan="6">—</td></tr>'; }
+}
+
+async function loadTokenSummary() {
+  try {
+    const res = await apiFetch(`${API}/token-summary`);
+    const data = await res.json();
+    const rows = data.summary || [];
+    if (!rows.length) {
+      document.getElementById('tokenSummary').innerHTML = '<tr><td class="text-center-muted p-20-0" colspan="5">暂无数据</td></tr>';
+      return;
+    }
+    document.getElementById('tokenSummary').innerHTML = rows.map(r => `
+      <tr>
+        <td><strong>${escapeHtml(r.display_name || r.agent_name)}</strong></td>
+        <td class="font-mono">${(r.total_input||0).toLocaleString()}</td>
+        <td class="font-mono">${(r.total_output||0).toLocaleString()}</td>
+        <td><span class="badge">${((r.total_input||0)+(r.total_output||0)).toLocaleString()}</span></td>
+        <td>${r.session_count} 个会话</td>
+      </tr>`).join('');
+  } catch(e) { document.getElementById('tokenSummary').innerHTML = '<tr><td class="text-center-muted color-err p-20-0" colspan="5">—</td></tr>'; }
+}
+
+// ── 会话详情（Token + 任务操作 + 策略 + 总结 + 发言决策）──
+let sessionDetailSid = null;
+
+async function showTokenDetail(sid) {
+  sessionDetailSid = sid;
+  document.getElementById('sessionDetailTitle').textContent = `会话详情 ${sid.slice(0, 12)}…`;
+  openModalFocus('tokenModal');
+  document.getElementById('sessionTasks').textContent = '加载中...';
+  document.getElementById('sessionSummaryText').textContent = '加载中...';
+  document.getElementById('sessionSelections').textContent = '—';
+ // 修复：以下两处此前不随会话重置——下一个会话的请求失败
+ // （catch 静默）时，上一个会话的 Token 明细/策略参数原地残留，看起来像当前
+ // 会话的数据。与上面三处同款：先置占位，失败再置明确的失败文案。
+  document.getElementById('tokenDetail').innerHTML =
+    '<tr><td colspan="4" class="color-txt3">加载中...</td></tr>';
+  document.getElementById('sessionChat').textContent = '加载中...';
+  document.getElementById('sessionDetailMeta').innerHTML =
+    '<div class="color-txt3">加载中...</div>';
+
+  const stillCurrent = () => sessionDetailSid === sid;
+
+ // 详情直接可看聊天内容（此前只有讨论总结）
+  try {
+    const res = await apiFetch(`/api/sessions/${sid}/messages?limit=200`);
+    const data = await res.json();
+    if (!stillCurrent()) return;
+    const msgs = data.messages || [];
+    const box = document.getElementById('sessionChat');
+    if (!msgs.length) { box.textContent = '暂无消息'; }
+    else {
+      box.innerHTML = msgs.map(m => {
+        const who = m.display_name || m.speaker || '';
+        const role = m.speaker === 'user' ? 'user' : '';
+        return `<div style="margin-bottom:8px${role ? ';background:var(--surf);border-radius:4px;padding:6px 8px' : ''}">
+          <div class="fs-10 color-txt3">${escapeHtml(m.time || '')} · ${escapeHtml(who)}${m.round ? ' · 第' + escapeHtml(String(m.round)) + '轮' : ''}</div>
+          <div style="white-space:pre-wrap;word-break:break-word">${escapeHtml(m.content || '')}</div>
+        </div>`;
+      }).join('');
+      box.scrollTop = box.scrollHeight;// 默认定位到最新
+    }
+  } catch (e) {
+    if (stillCurrent()) document.getElementById('sessionChat').textContent = '聊天内容加载失败';
+  }
+
+ // Token 明细
+  try {
+    const res = await apiFetch(`${API}/sessions/${sid}/tokens`);
+    const data = await res.json();
+    if (!stillCurrent()) return;
+    document.getElementById('tokenDetail').innerHTML = (data.breakdown || []).map(r => `
+      <tr>
+        <td><strong>${escapeHtml(r.display_name || r.agent_name)}</strong></td>
+        <td class="font-mono">${(r.total_input||0).toLocaleString()}</td>
+        <td class="font-mono">${(r.total_output||0).toLocaleString()}</td>
+        <td>${r.call_count} 次</td>
+      </tr>`).join('') || '<tr><td colspan="4" class="color-txt3">暂无记录</td></tr>';
+  } catch (e) {
+    if (stillCurrent()) document.getElementById('tokenDetail').innerHTML =
+      '<tr><td colspan="4" class="color-txt3">—</td></tr>';
+  }
+
+ // 策略回显
+  try {
+    const res = await apiFetch(`/api/sessions/${sid}/strategy`);
+    const data = await res.json();
+    if (!stillCurrent()) return;
+    const s = data.strategy || {};
+    document.getElementById('sessionDetailMeta').innerHTML = `
+      <div class="color-txt2">轮数上限 <strong class="color-ink">${escapeHtml(String(s.max_rounds ?? '—'))}</strong></div>
+      <div class="color-txt2">介入间隔 <strong class="color-ink">${escapeHtml(String(s.moderator_interval ?? '—'))}</strong></div>
+      <div class="color-txt2">介入上限 <strong class="color-ink">${escapeHtml(String(s.moderator_max ?? '—'))}</strong></div>
+      <div class="color-txt2">单人上限 <strong class="color-ink">${escapeHtml(String(s.max_turns_per_agent ?? '—'))}</strong></div>
+      <div class="color-txt2">消息上限 <strong class="color-ink">${escapeHtml(String(s.max_total_messages || '自动'))}</strong></div>
+      <div class="color-txt2">摘要长度 <strong class="color-ink">${escapeHtml(String(s.summary_chars ?? '—'))}</strong></div>`;
+  } catch (e) {
+    if (stillCurrent()) document.getElementById('sessionDetailMeta').innerHTML =
+      '<div class="color-txt3">—</div>';
+  }
+
+ // 讨论总结
+  try {
+    const res = await apiFetch(`/api/sessions/${sid}/summary`);
+    const data = await res.json();
+    if (!stillCurrent()) return;
+    document.getElementById('sessionSummaryText').textContent = data.summary || '（本会话暂无主持人总结）';
+  } catch (e) {
+ // 失败不再静默——与同弹窗其它区块一致显示「加载失败」
+    if (stillCurrent()) document.getElementById('sessionSummaryText').textContent = '（—）';
+  }
+
+ // 发言决策
+  try {
+    const res = await apiFetch(`/api/sessions/${sid}/selections`);
+    const data = await res.json();
+    if (!stillCurrent()) return;
+    const METHOD_CN = { mention: '提及', interject: '插话', mod_intervene: '主持介入',
+                        mod_wrapup: '兜底收尾', round_robin: '轮转', terminate: '结束' };
+    document.getElementById('sessionSelections').innerHTML = (data.selections || []).map(s =>
+      `<div style="padding:2px 0;border-bottom:1px solid var(--line)">
+        <span style="color:var(--txt3);font-variant-numeric:tabular-nums">#${s.round_num}</span>
+        <strong class="color-ink"> ${escapeHtml(s.selected_agent)}</strong>
+        <span class="color-txt3"> [${escapeHtml(METHOD_CN[s.selection_method] || s.selection_method)}]</span>
+        <span class="color-txt2"> ${escapeHtml(s.reason || '')}</span>
+      </div>`).join('') || '<div class="color-txt3">暂无记录</div>';
+  } catch (e) {// 失败不再静默，与同弹窗其它区块一致
+    if (stillCurrent()) document.getElementById('sessionSelections').innerHTML = '<div class="color-txt3">—</div>';
+  }
+
+  if (!stillCurrent()) return;
+  renderSessionTasks(sid);
+  if (!stillCurrent()) return;
+  renderSessionFiles(sid);
+}
+
+// B10 修复：会话文件管理（此前前端无删除入口，传错的文件只能 API 手删）
+async function renderSessionFiles(sid) {
+  if (sessionDetailSid !== sid) return;
+  const el = document.getElementById('sessionFiles');
+  try {
+    const res = await apiFetch(`/api/sessions/${sid}/files`);
+    const data = await res.json();
+    const files = data.files || [];
+    if (!files.length) { el.innerHTML = '<span class="color-txt3">（无文件）</span>'; return; }
+    el.innerHTML = files.map(f => `
+      <div style="display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid var(--line)">
+        <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px">${escapeHtml(f.filename)}</span>
+        <span style="font-size:10px;color:var(--txt3);flex-shrink:0">${((f.size_bytes || 0) / 1024).toFixed(0)}KB</span>
+        <a href="/files/${escapeHtml(f.id)}/view" target="_blank" rel="noopener noreferrer" style="font-size:11px;color:var(--accent);text-decoration:none;flex-shrink:0">预览</a>
+        <button type="button" class="btn btn-red btn-sm" data-action="delete-session-file" data-id="${escapeHtml(f.id)}">删除</button>
+      </div>`).join('');
+  } catch (e) { el.innerHTML = '<span class="color-err">—</span>'; }
+}
+
+async function deleteSessionFile(fid) {
+  if (!await appConfirm('确定删除该文件？删除后不可恢复', { okText: '删除', danger: true })) return;
+  try {
+    await apiFetch(`/api/sessions/${sessionDetailSid}/files/${fid}`, { method: 'DELETE' });
+    toast('文件已删除');
+    renderSessionFiles(sessionDetailSid);
+  } catch (e) { toast('删除失败: ' + e.message, false); }
+}
+
+async function renderSessionTasks(sid) {
+  if (sessionDetailSid !== sid) return;
+  const el = document.getElementById('sessionTasks');
+  try {
+    const res = await apiFetch(`/api/sessions/${sid}/tasks`);
+    const data = await res.json();
+    const tasks = data.tasks || [];
+    if (!tasks.length) { el.innerHTML = '<span class="color-txt3">（本会话无任务看板）</span>'; return; }
+    el.innerHTML = tasks.map(t => `
+      <div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--line)">
+        <span style="width:24px;color:var(--txt3)">#${escapeHtml(t.id)}</span>
+        <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${escapeHtml(t.description || '')}">${escapeHtml(t.title || '')}${t.assignee ? ` <span class="color-txt3">${escapeHtml(t.assignee)}</span>` : ''}</span>
+        <span class="tag ${t.status === 'done' ? 'tag-on' : t.status === 'failed' ? 'tag-off' : ''}">${escapeHtml(t.status)}</span>
+        <button type="button" class="btn btn-ghost btn-sm" data-action="detail-task-op" data-id="${escapeHtml(t.id)}" data-status="in_progress">▶</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-action="detail-task-op" data-id="${escapeHtml(t.id)}" data-status="done">通过</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-action="detail-task-op" data-id="${escapeHtml(t.id)}" data-status="failed">驳回</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-action="detail-task-reassign" data-id="${escapeHtml(t.id)}">⟳</button>
+        <button type="button" class="btn btn-red btn-sm" data-action="detail-task-delete" data-id="${escapeHtml(t.id)}">移除</button>
+      </div>`).join('');
+  } catch (e) { el.innerHTML = '<span class="color-err">—</span>'; }
+}
+
+async function detailTaskOp(tid, status) {
+  try {
+    await apiFetch(`/api/sessions/${sessionDetailSid}/tasks/${tid}`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status }),
+    });
+    toast(`任务 #${tid} 已更新为 ${status} `);
+    renderSessionTasks(sessionDetailSid);
+  } catch (e) { toast('操作失败: ' + e.message, false); }
+}
+
+let _detailReassignTid = null;
+async function detailTaskReassign(tid) {
+  _detailReassignTid = tid;
+  const sel = document.getElementById('reassignSelect');
+ // 收集当前可选模型显示名
+  try {
+    const res = await apiFetch(`${API}/models`);
+    const data = await res.json();
+    const brands = (data.models || []).filter(m => m.is_enabled).map(m => m.display_name || m.id);
+    sel.innerHTML = brands.map(b => `<option value="${escapeHtml(b)}">${escapeHtml(b)}</option>`).join('');
+  } catch (e) {
+    sel.innerHTML = '<option value="">—</option>';
+  }
+  openModalFocus('reassignModal');
+}
+
+async function confirmDetailReassign() {
+  if (!_detailReassignTid) return;
+  const assignee = document.getElementById('reassignSelect').value;
+  if (!assignee) return;
+  try {
+    await apiFetch(`/api/sessions/${sessionDetailSid}/tasks/${_detailReassignTid}/reassign`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ assignee: assignee.trim() }),
+    });
+    toast(`任务 #${_detailReassignTid} 已重分配 `);
+    closeTopModal();
+    renderSessionTasks(sessionDetailSid);
+  } catch (e) { toast('重派失败: ' + e.message, false); }
+}
+
+async function detailTaskDelete(tid) {
+  if (!await appConfirm(`确定删除任务 #${tid}？`, { okText: '删除', danger: true })) return;
+  try {
+    await apiFetch(`/api/sessions/${sessionDetailSid}/tasks/${tid}`, { method: 'DELETE' });
+    toast(`任务 #${tid} 已删除`);
+    renderSessionTasks(sessionDetailSid);
+  } catch (e) { toast('删除失败: ' + e.message, false); }
+}
+
+// ── 后台数据区块 ──
+// 「模型 Token 消耗排行」卡片已删（只保留「Token 消耗总览」）
+// 故此处不再有 loadTokenRank 前端逻辑。后端 `/api/admin/model-token-rank` 端点按
+// 「孤儿端点保留」惯例留着（features 路由表已登记），需要时可随时恢复一张卡。
+
+async function loadSelectionsLog() {
+  try {
+    const sid = document.getElementById('selSessionFilter').value;
+    const url = sid ? `${API}/selections?session_id=${encodeURIComponent(sid)}&limit=50` : `${API}/selections?limit=50`;
+    const res = await apiFetch(url);
+    const data = await res.json();
+    const METHOD_CN = { mention: '提及', interject: '插话', mod_intervene: '主持介入',
+                        mod_wrapup: '兜底收尾', round_robin: '轮转', terminate: '结束' };
+    document.getElementById('selectionsTable').innerHTML = (data.selections || []).map(s => `
+      <tr>
+        <td style="font-size:10px" title="${escapeHtml(s.session_id || '')}">${escapeHtml((s.session_name || (s.session_id || '').slice(0, 8)))}</td>
+        <td style="font-variant-numeric:tabular-nums">#${s.round_num}</td>
+        <td><strong>${escapeHtml(s.selected_agent)}</strong></td>
+        <td><span class="tag tag-on">${escapeHtml(METHOD_CN[s.selection_method] || s.selection_method)}</span></td>
+        <td class="fs-11">${escapeHtml(s.reason || '')}</td>
+        <td class="fs-10 color-txt3">${new Date((s.timestamp || 0) * 1000).toLocaleTimeString('zh-CN')}</td>
+      </tr>`).join('') || '<tr><td colspan="6" class="color-txt3">暂无记录</td></tr>';
+  } catch (e) { document.getElementById('selectionsTable').innerHTML = '<tr><td colspan="6" class="color-err">—</td></tr>'; }
+}
+
+/** 标记告警已解决（·乙-6：原「复位」与相邻「复检」近音反义、极易点错
+ *  且实际不可逆——加确认并改名） */
+async function resolveAlert(id) {
+  if (!await appConfirm('确认已处理这条告警？将标记为「已解决」结案，不可撤销。', { okText: '结案' })) return;
+  try {
+    const res = await apiFetch(`${API}/alerts/${id}/resolve`, { method: 'POST' });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || '标记失败');
+    toast(data.status === 'already_resolved' ? '该告警已是已解决状态' : '告警已标记为已解决 ');
+    await loadSafetyAlerts();
+  } catch (e) { toast('标记失败: ' + e.message, false); }
+}
+
+async function loadSafetyAlerts() {
+  try {
+    const aRes = await apiFetch(`${API}/alerts-history?limit=50`).then(r => r.json());
+    document.getElementById('alertsTable').innerHTML = (aRes.alerts || []).map(a => {
+ // critical 红 / warning 黄（此前 critical 反成灰色不醒目）
+      const levelTag = a.level === 'critical'
+        ? '<span class="tag tag-crit">critical</span>'
+        : '<span class="tag tag-warn">' + escapeHtml(a.level || 'warning') + '</span>';
+      const statusTag = a.is_resolved
+        ? '<span class="tag tag-off">已解决</span>'
+        : '<span class="tag tag-warn">未解决</span>';
+ // 手动复位：给「复检未解决」匹配不到的那类告警一个出口
+ // （它只按模型名匹配，而 chat_thread_timeout 的标题里是会话 id）
+      const actionCell = a.is_resolved
+        ? '<span class="fs-10 color-txt3">—</span>'
+        : `<button type="button" class="btn btn-ghost btn-sm" data-action="alert-resolve" data-id="${escapeHtml(a.id)}" title="标记为已解决（不可撤销）">标记已解决</button>`;
+      return `
+      <tr>
+        <td><code style="font-size:10px;font-family:var(--mono)">${escapeHtml(a.alert_code || 'GEN')}</code></td>
+        <td>${levelTag}</td>
+        <td class="fs-11">${escapeHtml(a.title || '')}</td>
+        <td style="font-size:11px;max-width:320px;overflow:hidden;text-overflow:ellipsis" title="${escapeHtml(a.detail || '')}">${escapeHtml((a.detail || '').slice(0, 80))}</td>
+        <td>${statusTag}</td>
+        <td class="fs-10 color-txt3">${new Date((a.created_at || 0) * 1000).toLocaleString('zh-CN')}</td>
+        <td>${actionCell}</td>
+      </tr>`;
+    }).join('') || '<tr><td colspan="7" class="color-txt3">暂无告警</td></tr>';
+  } catch (e) {
+    document.getElementById('alertsTable').innerHTML = '<tr><td colspan="7" class="color-err">—</td></tr>';
+  }
+}
+
+
+// ═══ 可折叠卡片（默认收起，展开状态记在 localStorage）═══
+const _COLLAPSE_KEY = 'admin_cards_open';
+function _openCards() {
+  try { return new Set(JSON.parse(localStorage.getItem(_COLLAPSE_KEY) || '[]')); }
+  catch (e) { return new Set(); }
+}
+function _saveOpenCards(set) {
+  try { localStorage.setItem(_COLLAPSE_KEY, JSON.stringify([...set])); } catch (e) {}
+}
+function initCollapsibleCards() {
+  const open = _openCards();
+  document.querySelectorAll('.card.collapsible[data-card-key]').forEach(card => {
+    const key = card.dataset.cardKey;
+    if (open.has(key)) card.classList.add('open');// 默认不加 = 收起
+    const hd = card.querySelector('.card-hd');
+    if (!hd) return;
+    hd.addEventListener('click', (e) => {
+ // 表头里嵌了控件（如下拉筛选），点它们不该连带折叠
+      if (e.target.closest('select,button,input,a,label')) return;
+      const isOpen = card.classList.toggle('open');
+      const set = _openCards();
+      isOpen ? set.add(key) : set.delete(key);
+      _saveOpenCards(set);
+    });
+  });
+}
+
+// ═══ Skill 管理═══
+let _skillCache = [];
+let _skillEditingId = '';
+const FITNESS_CN = { ok: '直接可用', partial: '取文本用', unsuitable: '不适用' };
+const SOURCE_CN = { internal: '后台新建', imported: '后台导入', uploaded: '用户上传' };
+
+async function loadSkillsAdmin() {
+  try {
+    const res = await apiFetch(`${SKILL_API}?all=1`);
+    const data = await res.json();
+    _skillCache = data.skills || [];
+    _renderSkillTable();
+  } catch (e) {
+    const tb = document.getElementById('skillTable');
+    if (tb) tb.innerHTML = '<tr><td colspan="7" class="text-center-muted color-err">—</td></tr>';
+  }
+}
+
+function _renderSkillTable() {
+  const tb = document.getElementById('skillTable');
+  if (!tb) return;
+  tb.innerHTML = _skillCache.length ? _skillCache.map(s => {
+    const fit = s.fitness || 'ok';
+ // 改前 `FITNESS_CN[fit] || fit` 在枚举未命中时把服务端
+ // 原值直接拼进 innerHTML（同文件其余 90+ 处都转义，口径不一致）——统一走
+ // escapeHtml(MAP[x] || String(x ?? '-'))。
+    return `<tr>
+      <td style="font-size:var(--fs-2)">${escapeHtml(s.name)}</td>
+      <td style="font-size:11px;max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${escapeHtml(s.description || '')}">${escapeHtml((s.description || '').slice(0, 40))}</td>
+      <td class="fs-11">${escapeHtml(SOURCE_CN[s.source] || s.source || '-')}</td>
+      <td class="fs-11" title="${escapeHtml(s.fitness_note || '')}">${escapeHtml(FITNESS_CN[fit] || String(fit ?? '-'))}</td>
+      <td class="fs-11">${escapeHtml(s.license || '-')}</td>
+      <td><label class="switch-inline"><input type="checkbox" ${s.enabled ? 'checked' : ''}
+            data-skill-toggle="${escapeHtml(s.id)}" class="width-auto"> ${s.enabled ? '启用' : '停用'}</label></td>
+      <td class="white-space-nowrap">
+        <button type="button" class="btn btn-ghost btn-sm" data-action="skill-edit" data-id="${escapeHtml(s.id)}">编辑</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-action="skill-del" data-id="${escapeHtml(s.id)}">删除</button>
+      </td>
+    </tr>`;
+  }).join('') : '<tr><td colspan="7" class="text-center-muted">暂无 Skill —— 点上方「导入 .md」或「新建」添加</td></tr>';
+  tb.querySelectorAll('[data-skill-toggle]').forEach(cb => {
+    cb.addEventListener('change', () => toggleSkillEnabled(cb.dataset.skillToggle, cb.checked));
+  });
+}
+
+function openSkillModal(s) {
+  _skillEditingId = s ? s.id : '';
+  document.getElementById('skillTitle').textContent = s ? '编辑 Skill' : '新建 Skill';
+  document.getElementById('skillName').value = s ? (s.name || '') : '';
+  document.getElementById('skillDesc').value = s ? (s.description || '') : '';
+  document.getElementById('skillBody').value = s ? (s.body || '') : '';
+  document.getElementById('skillLicense').value = s ? (s.license || '') : '';
+  document.getElementById('skillModal').classList.add('open');
+  document.getElementById('skillName').focus();
+}
+
+function closeSkillModal() {
+  document.getElementById('skillModal').classList.remove('open');
+  _skillEditingId = '';
+}
+
+async function saveSkillAdmin() {
+  const payload = {
+    name: document.getElementById('skillName').value.trim(),
+    description: document.getElementById('skillDesc').value.trim(),
+    body: document.getElementById('skillBody').value.trim(),
+    license: document.getElementById('skillLicense').value.trim(),
+  };
+  if (!payload.name || !payload.body) { toast('名称与正文都不能为空', false); return; }
+  if (_skillEditingId) payload.id = _skillEditingId;
+  try {
+    const res = await apiFetch(SKILL_API, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || '保存失败');
+    closeSkillModal();
+    await loadSkillsAdmin();
+    if (data.fitness_note) toast('已保存。适配度提示：' + data.fitness_note);
+  } catch (e) { toast('保存失败：' + e.message, false); }
+}
+
+async function toggleSkillEnabled(id, enabled) {
+  try {
+    const res = await apiFetch(`${SKILL_API}/${id}/enabled`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ enabled }),
+    });
+    if (!res.ok) throw new Error('切换失败');
+    await loadSkillsAdmin();
+  } catch (e) { toast('切换失败：' + e.message, false); await loadSkillsAdmin(); }
+}
+
+async function delSkillAdmin(id) {
+  const s = _skillCache.find(x => x.id === id);
+  if (!await appConfirm(`删除 Skill「${s ? s.name : id}」？\n所有会话对它的启用关系会一并清除。`, { okText: '删除', danger: true })) return;
+  try {
+    const res = await apiFetch(`${SKILL_API}/${id}`, { method: 'DELETE' });
+    if (!res.ok) throw new Error('删除失败');
+    await loadSkillsAdmin();
+  } catch (e) { toast('删除失败：' + e.message, false); }
+}
+
+async function importSkillFile(input) {
+  const f = input.files && input.files[0];
+  if (!f) return;
+ // 此前选中文件即落库、无预览无确认（选错只能
+ // 事后删）。改为读成文本塞进粘贴导入弹窗预览，确认后走同一 import-text
+ // 路径，与粘贴导入行为一致
+  try {
+    const text = await f.text();
+    document.getElementById('skillImportText').value = text;
+    document.getElementById('skillImportModal').classList.add('open');
+  } catch (e) { toast('读取文件失败：' + e.message, false); } finally { input.value = ''; }
+}
+
+async function importSkillText() {
+  const text = document.getElementById('skillImportText').value.trim();
+  if (!text) { toast('先粘贴 SKILL.md 内容', false); return; }
+  try {
+    const res = await apiFetch(`${SKILL_API}/import-text`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ text }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || '导入失败');
+    document.getElementById('skillImportModal').classList.remove('open');
+    document.getElementById('skillImportText').value = '';
+    await loadSkillsAdmin();
+    toast(`已导入「${data.skill.name}」` + (data.fitness_note ? `；适配度提示：${data.fitness_note}` : ''));
+  } catch (e) { toast('导入失败：' + e.message, false); }
+}
+
+// ═══ N12：异常明细（anomaly_log）═══
+const ANOMALY_CN = {
+  empty_output: '无输出', overlong_output: '输出超长', loop_response: '复读循环',
+  missing_code_block: '缺代码块', context_pruned: '上下文裁剪',
+};
+
+async function loadAnomalyLogs() {
+  const sev = (document.getElementById('anomalySeverity') || {}).value || '';
+  try {
+    const res = await apiFetch(`${API}/anomaly-logs?limit=50${sev ? '&severity=' + encodeURIComponent(sev) : ''}`);
+    const data = await res.json();
+    const list = data.anomalies || [];
+    document.getElementById('anomalyTable').innerHTML = list.length ? list.map(a => {
+      const sevCls = a.severity === 'error' ? 'tag-crit' : (a.severity === 'info' ? 'tag-off' : 'tag-warn');
+      return `
+      <tr>
+        <td class="fs-10 color-txt3">${a.timestamp ? new Date(a.timestamp * 1000).toLocaleString('zh-CN') : '-'}</td>
+        <td><code style="font-size:10px">${escapeHtml((a.session_id || '-').slice(0, 10))}</code></td>
+        <td class="fs-11">${escapeHtml(a.agent_name || '-')}</td>
+        <td class="fs-11">${escapeHtml(ANOMALY_CN[a.anomaly_type] || a.anomaly_type || '-')}</td>
+        <td><span class="tag ${sevCls}">${escapeHtml(a.severity || 'warning')}</span></td>
+        <td style="font-size:11px;max-width:360px;overflow:hidden;text-overflow:ellipsis" title="${escapeHtml(a.detail || '')}">${escapeHtml((a.detail || '').slice(0, 90))}</td>
+      </tr>`;
+    }).join('') : '<tr><td colspan="6" class="text-center-muted">暂无异常记录（消息未命中安全规则时为空，属正常）</td></tr>';
+  } catch (e) {
+    document.getElementById('anomalyTable').innerHTML = '<tr><td colspan="6" class="text-center-muted color-err">—</td></tr>';
+  }
+}
+
+// ═══ N11：人设模板库 + 场景预设 ═══
+let _tplCache = [];
+let _tplEditingId = '';
+
+function _modelName(id) {
+  const m = _modelsCache.find(x => x.id === id);
+  return m ? (m.display_name || id) : id;
+}
+
+async function loadPersonaTemplates() {
+  try {
+    const res = await apiFetch(`${API}/persona-templates`);
+    const data = await res.json();
+    _tplCache = data.templates || [];
+    _renderTplScenes(data.scenes || []);
+    _renderTplTable();
+    _fillTplSelects(data.scenes || []);
+  } catch (e) {
+    const tb = document.getElementById('tplTable');
+    if (tb) tb.innerHTML = '<tr><td colspan="5" class="text-center-muted color-err">—</td></tr>';
+  }
+}
+
+function _renderTplScenes(scenes) {
+  const bar = document.getElementById('tplSceneBar');
+  if (!bar) return;
+  bar.innerHTML = scenes.length ? scenes.map(sc => {
+    const n = _tplCache.filter(t => (t.scene || '') === sc).length;
+    return `<button type="button" class="btn btn-sm" data-action="tpl-apply-scene" data-id="${escapeHtml(sc)}"
+      title="把「${escapeHtml(sc)}」场景下的 ${n} 条模板批量套用到各自适用模型">套用场景：${escapeHtml(sc)}（${n}）</button>`;
+  }).join('') : '<span class="label-hint">还没有场景 —— 在模板里填「场景」字段即可分组</span>';
+}
+
+function _renderTplTable() {
+  const tb = document.getElementById('tplTable');
+  if (!tb) return;
+  tb.innerHTML = _tplCache.length ? _tplCache.map(t => {
+    const hints = (t.model_hints || []).length
+      ? t.model_hints.map(h => escapeHtml(_modelName(h))).join('、')
+      : '<span class="color-txt3">全部启用模型</span>';
+    return `
+    <tr>
+      <td style="font-size:var(--fs-2)">${escapeHtml(t.name || '')}</td>
+      <td class="fs-11">${t.scene ? escapeHtml(t.scene) : '<span class="color-txt3">—</span>'}</td>
+      <td class="fs-11">${hints}</td>
+      <td style="font-size:11px;max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${escapeHtml(t.body || '')}">${escapeHtml((t.body || '').slice(0, 60))}</td>
+      <td class="white-space-nowrap">
+        <button type="button" class="btn btn-ghost btn-sm" data-action="tpl-edit" data-id="${escapeHtml(t.id)}">编辑</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-action="tpl-del" data-id="${escapeHtml(t.id)}" title="只删模板，不回滚已套用到模型的人设">删除</button>
+      </td>
+    </tr>`;
+  }).join('') : '<tr><td colspan="5" class="text-center-muted">暂无模板</td></tr>';
+}
+
+/** 模板下拉（模型弹窗里的「从模板填入」）+ 场景候选（模板弹窗的 datalist） */
+function _fillTplSelects(scenes) {
+  const sel = document.getElementById('mPersonaTpl');
+  if (sel) {
+    sel.innerHTML = '<option value="">从人设模板填入…</option>' +
+      _tplCache.map(t => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)}${t.scene ? '（' + escapeHtml(t.scene) + '）' : ''}</option>`).join('');
+  }
+  const dl = document.getElementById('tplSceneList');
+  if (dl && scenes) {
+    dl.innerHTML = scenes.map(s => `<option value="${escapeHtml(s)}"></option>`).join('');
+  }
+}
+
+function _renderTplHints(checked) {
+  const box = document.getElementById('tplHints');
+  if (!box) return;
+  const set = new Set(checked || []);
+  box.innerHTML = _modelsCache.map(m => `
+    <label style="display:flex;align-items:center;gap:4px;cursor:pointer">
+      <input type="checkbox" value="${escapeHtml(m.id)}" ${set.has(m.id) ? 'checked' : ''} class="width-auto">
+      ${escapeHtml(m.display_name || m.id)}</label>`).join('') ||
+    '<span class="label-hint">（暂无模型配置）</span>';
+}
+
+function openTplModal(tpl=null) {
+  _tplEditingId = tpl ? tpl.id : '';
+  document.getElementById('tplTitle').textContent = tpl ? '编辑人设模板' : '新建人设模板';
+  document.getElementById('tplName').value = tpl ? (tpl.name || '') : '';
+  document.getElementById('tplScene').value = tpl ? (tpl.scene || '') : '';
+  document.getElementById('tplBody').value = tpl ? (tpl.body || '') : '';
+  _renderTplHints(tpl ? (tpl.model_hints || []) : []);
+  document.getElementById('tplModal').classList.add('open');
+  document.getElementById('tplName').focus();
+}
+
+function closeTplModal() {
+  document.getElementById('tplModal').classList.remove('open');
+  _tplEditingId = '';
+}
+
+async function saveTpl() {
+  const hints = [...document.querySelectorAll('#tplHints input:checked')].map(i => i.value);
+  const payload = {
+    name: document.getElementById('tplName').value.trim(),
+    scene: document.getElementById('tplScene').value.trim(),
+    body: document.getElementById('tplBody').value.trim(),
+    model_hints: hints,
+  };
+  if (_tplEditingId) payload.id = _tplEditingId;
+  if (!payload.name || !payload.body) { toast('模板名称与正文都不能为空', false); return; }
+  try {
+    const res = await apiFetch(`${API}/persona-templates`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || '保存失败');
+    closeTplModal();
+    await loadPersonaTemplates();
+  } catch (e) { toast('保存失败：' + e.message, false); }
+}
+
+async function delTpl(tid) {
+  const t = _tplCache.find(x => x.id === tid);
+  if (!await appConfirm(`删除模板「${t ? t.name : tid}」？\n（只删模板，已套用到模型上的人设不受影响）`, { okText: '删除', danger: true })) return;
+  try {
+    const res = await apiFetch(`${API}/persona-templates/${tid}`, { method: 'DELETE' });
+    if (!res.ok) throw new Error('删除失败');
+    await loadPersonaTemplates();
+  } catch (e) { toast('删除失败：' + e.message, false); }
+}
+
+/** 场景预设：先 dry_run 拿预览 用户确认 真正套用（覆盖既有人员，必须二次确认） */
+async function applyTplScene(scene) {
+  try {
+    const res = await apiFetch(`${API}/persona-templates/apply`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ scene, dry_run: true }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || '预览失败');
+    const lines = (data.plan || []).map(p => {
+      const was = (p.was || '').trim();
+      return `· ${p.display_name}：${was ? '将覆盖现有「' + was.slice(0, 20) + '…」' : '（原为空）'} 「${(p.now || '').slice(0, 20)}…」`;
+    });
+    if (!lines.length) { toast('该场景下没有可套用的模型', false); return; }
+    if (!await appConfirm(`套用场景「${scene}」，共 ${data.count} 项：\n\n${lines.join('\n')}\n\n确认覆盖这些人设？`, { okText: '套用' })) return;
+    const res2 = await apiFetch(`${API}/persona-templates/apply`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ scene }),
+    });
+    const d2 = await res2.json();
+    if (!res2.ok) throw new Error(d2.detail || '套用失败');
+    toast(`已套用 ${d2.applied_count} 项（共 ${d2.count} 项，其余内容相同已跳过）`);
+    await loadModels();
+  } catch (e) { toast('套用失败：' + e.message, false); }
+}
+
+function openModelModal(model=null) {
+  document.getElementById('modalTitle').textContent = model ? '编辑模型' : '新增模型';
+  document.getElementById('mId').value = model ? model.id : '';
+  document.getElementById('mId').disabled = !!model;
+  document.getElementById('mName').value = model ? model.display_name : '';
+  document.getElementById('mKey').value = model ? model.api_key : '';
+  document.getElementById('mUrl').value = model ? model.base_url : '';
+  document.getElementById('mModel').value = model ? model.model_name : '';
+  document.getElementById('mIcon').value = model ? model.icon : '';
+  document.getElementById('mColor').value = model ? model.color : '#4F46E5';// 审计#9：与全局 accent 一致
+  document.getElementById('mSpec').value = model ? model.specialty : '';
+  document.getElementById('mCapability').value = model ? (model.capability||'') : '';
+  document.getElementById('mCost').value = model ? (model.cost||'') : '';
+  document.getElementById('mTemperature').value = model && model.temperature !== null && model.temperature !== undefined ? model.temperature : '';
+  document.getElementById('mReasoningEffort').value = model ? (model.reasoning_effort || '') : '';
+  document.getElementById('mPersona').value = model ? (model.persona||'') : '';
+  document.getElementById('mCustomPrompt').value = model ? (model.custom_prompt||'') : '';
+  document.getElementById('mSort').value = model ? model.sort_order : 0;
+  document.getElementById('mEnabled').checked = model ? !!model.is_enabled : true;
+ // 拉取结果复位（换模型/新增时不留上一个模型的列表）
+  _resetModelPick();
+  openModalFocus('modelModal');
+}
+
+// 模型管理「拉取」——查询上游 OpenAI 兼容 /models
+// 列出可用模型供下拉选择（填入「模型名」）。API Key 用当前输入；输入的是掩码时
+// 后端自动沿用该模型已保存的 Key（与保存口径一致）。
+function _resetModelPick() {
+  const wrap = document.getElementById('mModelPickWrap');
+  const pick = document.getElementById('mModelPick');
+  if (wrap) wrap.style.display = 'none';
+  if (pick) pick.innerHTML = '<option value="">从查询结果选择…</option>';
+}
+
+async function fetchAvailableModels() {
+  const btn = document.getElementById('btnFetchModels');
+  const baseUrl = document.getElementById('mUrl').value.trim();
+  if (!baseUrl) { toast('请先填写 Base URL 再拉取模型列表', false); return; }
+  const oldText = btn.textContent;
+  btn.disabled = true; btn.textContent = '查询中…';
+  try {
+    const res = await apiFetch(`${API}/models/available`, {
+      method: 'POST',
+ // 「拉取失败」修复：缺这个头 fetch 按 text/plain 发
+ // FastAPI 解析不了 JSON body 直接 422（后端日志实测 422 Unprocessable Entity）
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id: document.getElementById('mId').value.trim(),
+        base_url: baseUrl,
+        api_key: document.getElementById('mKey').value.trim(),
+      }),
+    }, 45000);// 上游探测：45s —— 必须显著大于后端最坏耗时（连接 8s + 读取 15s）
+ // 否则慢上游会「前端先报超时、后端其实成功」的假失败（F2 修复）
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || `查询失败（HTTP ${res.status}）`);
+    const models = data.models || [];
+    if (!models.length) { _resetModelPick(); toast('上游未返回任何模型', false); return; }
+    const pick = document.getElementById('mModelPick');
+    pick.innerHTML = '<option value="">从查询结果选择…</option>' +
+      models.map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join('');
+ // 当前模型名在列表里 预选中，便于确认
+    const cur = document.getElementById('mModel').value.trim();
+    if (cur && models.includes(cur)) pick.value = cur;
+    document.getElementById('mModelPickWrap').style.display = '';
+    toast(`发现 ${models.length} 个可用模型，请从下拉选择`, true);
+  } catch (e) {
+    _resetModelPick();
+    toast('拉取模型失败：' + e.message, false);
+  } finally {
+    btn.disabled = false; btn.textContent = oldText;
+  }
+}
+
+function closeModal() {
+ // 统一走 closeTopModal，关闭后恢复焦点
+  closeTopModal();
+}
+
+async function editModel(id) {
+  const res = await apiFetch(`${API}/models`);
+  const data = await res.json();
+  const model = data.models.find(m => m.id === id);
+  if (model) openModelModal(model);
+}
+
+async function saveModel() {
+ // temperature 以 number/null 发送（空=null 恢复默认，避免字符串类型错误）
+  const tempRaw = document.getElementById('mTemperature').value.trim();
+  const temperature = tempRaw === '' ? null
+    : (isNaN(parseFloat(tempRaw)) ? null : parseFloat(tempRaw));
+  const payload = {
+    id: document.getElementById('mId').value.trim(),
+    display_name: document.getElementById('mName').value.trim(),
+    api_key: document.getElementById('mKey').value.trim(),
+    base_url: document.getElementById('mUrl').value.trim(),
+    model_name: document.getElementById('mModel').value.trim(),
+    icon: document.getElementById('mIcon').value.trim(),
+    color: document.getElementById('mColor').value,
+    specialty: document.getElementById('mSpec').value.trim(),
+    persona: document.getElementById('mPersona').value.trim(),
+    custom_prompt: document.getElementById('mCustomPrompt').value.trim(),
+    capability: document.getElementById('mCapability').value.trim(),
+    cost: document.getElementById('mCost').value.trim(),
+    temperature,
+    reasoning_effort: document.getElementById('mReasoningEffort').value,// ''/medium/max
+    sort_order: parseInt(document.getElementById('mSort').value)||0,
+    is_enabled: document.getElementById('mEnabled').checked ? 1 : 0,
+  };
+  if (!payload.id || !payload.display_name) {
+    toast('请填写后端ID和显示名称', false);
+    return;
+  }
+  try {
+    await apiFetch(`${API}/models`, {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify(payload),
+    });
+    closeModal();
+    loadModels();
+    toast('模型配置已保存 ');
+  } catch(e) {
+    toast('保存失败：' + e.message, false);
+  }
+}
+
+async function deleteModel(id) {
+  if (!await appConfirm(`确定删除模型 "${id}"？`, { okText: '删除', danger: true })) return;
+  try {
+    await apiFetch(`${API}/models/${id}`, {method:'DELETE'});
+    loadModels();
+    toast(`已删除模型: ${id}`);
+  } catch (e) {
+    toast('删除失败：' + e.message, false);
+  }
+}
+
+async function loadDashboard() {
+  try {
+    const [modelsRes, sessionsRes, tokenRes] = await Promise.all([
+      apiFetch(`${API}/models`).then(r => r.json()),
+      apiFetch(`${API}/sessions`).then(r => r.json()),
+      apiFetch(`${API}/token-summary`).then(r => r.json()),
+    ]);
+    const models = modelsRes.models || [];
+    const sessions = sessionsRes.sessions || [];
+    const runningCount = sessions.filter(s => s.status === 'active').length;
+    const totalTokens = (tokenRes.summary || []).reduce((sum, r) => sum + (r.total_input||0) + (r.total_output||0), 0);
+    const totalMsgs = sessions.reduce((sum, s) => sum + (s.msg_count||0), 0);
+    document.getElementById('dashSessions').textContent = runningCount;
+    document.getElementById('dashTokens').textContent = totalTokens.toLocaleString();
+    document.getElementById('dashMsgs').textContent = totalMsgs.toLocaleString();
+    document.getElementById('dashModelCount').textContent = models.filter(m => m.is_enabled).length;
+    document.getElementById('dashSessCount').textContent = sessions.length;
+    document.getElementById('dashRefresh').textContent = new Date().toLocaleTimeString('zh-CN');
+  } catch(e) {
+    console.error('Dashboard load error:', e);
+ // 改前只 console.error——顶部四卡与「最后刷新」永远停在
+ // 初值「-」，管理员看不出是「还没数据」还是「加载失败」。补用户可见失败文案。
+ // （此处每 15s 轮询调用，只改卡片不弹 toast，避免刷屏。）
+ // C 轮 B6 · C-12：错误表达不再伪装成指标。统计位统一显示「—」，详情放 title
+ // 唯一错误面板复用 #authBanner（含「重试」主行动），toast 仅作操作反馈。
+    ['dashSessions', 'dashTokens', 'dashMsgs', 'dashModelCount', 'dashSessCount'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) { el.textContent = '—'; el.title = '仪表盘数据加载失败：' + (e.message || '请稍后重试'); }
+    });
+    const _dr = document.getElementById('dashRefresh');
+    if (_dr) { _dr.textContent = '—'; _dr.title = e.message || '仪表盘数据加载失败'; }
+  }
+}
+
+// ── 复检未解决告警（对相关模型重新检测，恢复的自动标记已解决）──
+async function recheckAlerts() {
+  try {
+    const res = await apiFetch(`${API}/alerts-recheck`, { method: 'POST' });
+    const data = await res.json();
+ // resolved 按告警条数 append（同模型多条重复），去重后再按"模型数"计数
+    const modelCount = new Set(data.resolved || []).size;
+    if (modelCount > 0) {
+      toast(`复检完成：${modelCount} 个模型已恢复正常，相关告警已标记「已解决」`);
+    } else {
+      toast('复检完成：未发现已恢复的告警（可能仍存在故障）');
+    }
+    loadSafetyAlerts();
+  } catch (e) {
+    toast('复检失败: ' + e.message, false);
+  }
+}
+
+// ── API 连通性检测（逐个模型真实调用，失败自动写入告警历史）──
+async function checkApis() {
+ // 后端串行探测 7 个模型必超 15s 默认超时——
+ // 此前 15s 整必弹「请求超时」假失败。给 90s + 按钮防连点（连点会并发多轮
+ // 真实调用并重复写告警）
+  const btn = document.getElementById('btnCheckApis');
+  if (btn) btn.disabled = true;
+  openModalFocus('apiCheckModal');
+  document.getElementById('apiCheckBody').innerHTML = '⏳ 检测中…（逐个模型真实调用，约需 15-30 秒）';
+  try {
+    const res = await apiFetch(`${API}/check-apis`, { method: 'POST' }, 90000);
+    const data = await res.json();
+ // 响应异常时兜底报错，不再渲染 "undefined 个模型"
+    if (!Array.isArray(data.results)) {
+      document.getElementById('apiCheckBody').innerHTML =
+        `<span class="color-err">检测失败: ${escapeHtml(String(data.detail || '响应格式异常'))}</span>`;
+      return;
+    }
+    const rows = (data.results || []).map(r => r.ok
+      ? `<div style="display:flex;gap:8px;padding:4px 0;border-bottom:1px solid var(--line)">
+          <span style="width:100px;flex-shrink:0"><strong>${escapeHtml(r.brand)}</strong></span>
+          <span class="tag tag-on" style="flex-shrink:0">正常</span>
+          <span class="color-txt3">${r.latency_ms}ms</span>
+          <span style="color:var(--txt3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(r.reply || '')}</span>
+        </div>`
+      : `<div style="display:flex;gap:8px;padding:4px 0;border-bottom:1px solid var(--line)">
+          <span style="width:100px;flex-shrink:0"><strong>${escapeHtml(r.brand)}</strong></span>
+          <span class="tag tag-off" style="flex-shrink:0">失败 [${escapeHtml(r.code || 'LLM_UNKNOWN')}]</span>
+          <span style="color:var(--red);overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${escapeHtml(r.error || '')}">${escapeHtml((r.error || '').slice(0, 60))}</span>
+        </div>`).join('');
+    document.getElementById('apiCheckBody').innerHTML =
+      `<div style="margin-bottom:8px;color:var(--ink)">共 ${data.total} 个模型：<strong style="color:var(--ok)">${data.ok} 正常</strong>，<strong style="color:var(--err)">${data.failed} 失败</strong>（失败的已写入 告警历史）</div>${rows}`;
+    loadSafetyAlerts();
+  } catch (e) {
+    document.getElementById('apiCheckBody').innerHTML = `<span class="color-err">检测失败: ${escapeHtml(e.message)}</span>`;
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+// ── B9：主持人提示词自定义（ 后端 API 早已实现，此前无 UI 入口）──
+async function loadModeratorPrompt() {
+  try {
+    const res = await apiFetch(`${API}/moderator-prompt`);
+    const data = await res.json();
+    document.getElementById('mpOverride').value = data.override || '';
+    document.getElementById('mpDefault').textContent = data.default || '';
+  } catch (e) { /* 非关键配置，失败不影响后台其它功能 */ }
+}
+
+async function saveModeratorPrompt() {
+  const override = document.getElementById('mpOverride').value.trim();
+  try {
+    await apiFetch(`${API}/moderator-prompt`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ override }),
+    });
+    toast(override ? '主持人提示词已保存 ' : '已恢复默认主持人提示词 ');
+  } catch (e) { toast('保存失败: ' + e.message, false); }
+}
+
+async function restoreModeratorPrompt() {
+  if (!await appConfirm('确定清除自定义提示词，恢复默认模板？', { okText: '清除' })) return;
+  document.getElementById('mpOverride').value = '';
+  saveModeratorPrompt();
+}
+
+// ── 提示词方案 调派成员提示词自定义（与主持人覆盖同机制）──
+async function loadDispatchAgentPrompt() {
+  try {
+    const res = await apiFetch(`${API}/dispatch-agent-prompt`);
+    const data = await res.json();
+    document.getElementById('dpOverride').value = data.override || '';
+    document.getElementById('dpDefault').textContent = data.default || '';
+  } catch (e) { /* 非关键配置，失败不影响后台其它功能 */ }
+}
+
+async function saveDispatchAgentPrompt() {
+  const override = document.getElementById('dpOverride').value.trim();
+  try {
+    await apiFetch(`${API}/dispatch-agent-prompt`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ override }),
+    });
+    toast(override ? '调派成员提示词已保存 ' : '已恢复默认调派成员提示词 ');
+  } catch (e) { toast('保存失败: ' + e.message, false); }
+}
+
+async function restoreDispatchAgentPrompt() {
+  if (!await appConfirm('确定清除自定义提示词，恢复默认模板？', { okText: '清除' })) return;
+  document.getElementById('dpOverride').value = '';
+  saveDispatchAgentPrompt();
+}
+
+// ── 全局默认策略 ──
+async function loadGlobalStrategy() {
+  try {
+    const res = await apiFetch(`${API}/strategy`);
+    const data = await res.json();
+    const s = data.strategy || {};
+    const set = (id, v) => { const el = document.getElementById(id); if (el && v !== undefined && v !== null) el.value = v; };
+    set('gMaxRounds', Math.max(2, parseInt(s.max_rounds, 10) || 60));
+    set('gModInterval', s.moderator_interval);
+    set('gModMax', s.moderator_max);
+    set('gTurns', s.max_turns_per_agent);
+ // 修复：max_total_messages=0 语义是「自动」，该框 label 也写着
+ // 「空=自动」——此前 0 被原样写回输入框回显成 "0"，与同卡其余「空=默认」字段
+ // （后端存 None、set 跳过、保持为空）规则不一致。统一为 0/None 留空。
+    set('gMaxMsgs', s.max_total_messages || '');
+    set('gSummaryChars', s.summary_chars);
+    set('gHistoryMsgs', s.history_messages);
+  } catch (e) { /* 无令牌或服务不可用 */ }
+}
+
+async function saveGlobalStrategy() {
+  const num = (id) => { const v = parseInt(document.getElementById(id).value); return isNaN(v) || v < 0 ? null : v; };
+  const payload = {};
+ // 与客户端/服务端同口径——轮数含提问轮，最少 2（否则静默无回复）
+  const r = num('gMaxRounds');     if (r !== null && r > 0) payload.max_rounds = Math.max(2, r);
+  const i = num('gModInterval');   if (i !== null) payload.moderator_interval = i;
+  const m = num('gModMax');        if (m !== null) payload.moderator_max = m;
+ // 「空=跟随/自动」此前是假的——空值被前端
+ // 拦截不发送、后端 continue 保留旧值，输入框保存后自己弹回。这两个键
+ // 显式送 null 表达清空（后端把 None 落为跟随/自动语义）
+  const t = num('gTurns');         payload.max_turns_per_agent = t;// null=跟随 max_rounds
+  const x = num('gMaxMsgs');       payload.max_total_messages = x;// null=自动
+  const sc = num('gSummaryChars'); if (sc !== null) payload.summary_chars = sc;
+  const hm = num('gHistoryMsgs');  if (hm !== null) payload.history_messages = hm;
+  try {
+    await apiFetch(`${API}/strategy`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ strategy: payload }),
+    });
+    toast('全局默认策略已保存 ');
+    loadGlobalStrategy();
+  } catch (e) { toast('保存失败: ' + e.message, false); }
+}
+
+// ═══ 委托事件绑定（替代 inline onclick）═══
+document.addEventListener('click', (e) => {
+ // 修复：关闭按钮无 data-action 时也能命中（此前 closest('[data-action]') 返回 null 直接 return，关不掉）
+  const btn = e.target.closest('[data-action], .btn-close-modal');
+  if (!btn) return;
+  if (btn.classList.contains('btn-close-modal')) { closeTopModal(); return; }
+  const action = btn.dataset.action;
+  const id = btn.dataset.id;
+  if (action === 'save-token') { saveToken(); return; }
+  if (action === 'refresh-page') { location.reload(); return; }
+  if (action === 'edit-model') { editModel(id); return; }
+  if (action === 'delete-model') { deleteModel(id); return; }
+  if (action === 'show-session-detail') { showTokenDetail(id); return; }
+  if (action === 'delete-session-file') { deleteSessionFile(id); return; }
+  if (action === 'detail-task-op') { detailTaskOp(id, btn.dataset.status); return; }
+  if (action === 'detail-task-reassign') { detailTaskReassign(id); return; }
+  if (action === 'detail-task-delete') { detailTaskDelete(id); return; }
+ // N11：人设模板
+  if (action === 'tpl-edit') { openTplModal(_tplCache.find(t => t.id === id) || null); return; }
+  if (action === 'tpl-del') { delTpl(id); return; }
+  if (action === 'tpl-apply-scene') { applyTplScene(id); return; }
+ // Skill
+  if (action === 'alert-resolve') { resolveAlert(id); return; }
+  if (action === 'skill-edit') { openSkillModal(_skillCache.find(s => s.id === id) || null); return; }
+  if (action === 'skill-del') { delSkillAdmin(id); return; }
+});
+document.getElementById('btnSaveToken')?.addEventListener('click', saveToken);
+document.getElementById('btnRefresh')?.addEventListener('click', () => location.reload());
+document.getElementById('btnRetryAuth')?.addEventListener('click', () => { refreshAll(); });
+document.getElementById('btnSaveGlobalStrategy')?.addEventListener('click', saveGlobalStrategy);
+// Skill 管理按钮绑定
+initCollapsibleCards();
+document.getElementById('btnNewSkill')?.addEventListener('click', () => openSkillModal(null));
+document.getElementById('btnCancelSkill')?.addEventListener('click', closeSkillModal);
+document.getElementById('btnSaveSkill')?.addEventListener('click', saveSkillAdmin);
+document.getElementById('skillModal')?.addEventListener('click', function(e) {
+  if (e.target === this) closeSkillModal();
+});
+document.getElementById('btnImportSkillFile')?.addEventListener('click', () => {
+  document.getElementById('skillAdminFile').click();
+});
+document.getElementById('skillAdminFile')?.addEventListener('change', function() { importSkillFile(this); });
+document.getElementById('btnImportSkillText')?.addEventListener('click', () => {
+  document.getElementById('skillImportModal').classList.add('open');
+});
+document.getElementById('btnCancelSkillImport')?.addEventListener('click', () => {
+  document.getElementById('skillImportModal').classList.remove('open');
+});
+document.getElementById('btnConfirmSkillImport')?.addEventListener('click', importSkillText);
+document.getElementById('skillImportModal')?.addEventListener('click', function(e) {
+  if (e.target === this) this.classList.remove('open');
+});
+// N12：异常明细的级别筛选
+document.getElementById('anomalySeverity')?.addEventListener('change', loadAnomalyLogs);
+// N11：人设模板的按钮绑定（弹窗 + 模型弹窗里的「从模板填入 / 存为模板」）
+document.getElementById('btnNewTpl')?.addEventListener('click', () => openTplModal(null));
+document.getElementById('btnCancelTpl')?.addEventListener('click', closeTplModal);
+document.getElementById('btnSaveTpl')?.addEventListener('click', saveTpl);
+document.getElementById('tplModal')?.addEventListener('click', function(e) {
+  if (e.target === this) closeTplModal();
+});
+document.getElementById('mPersonaTpl')?.addEventListener('change', function() {
+  if (!this.value) return;
+  const t = _tplCache.find(x => x.id === this.value);
+  if (t) document.getElementById('mPersona').value = t.body || '';
+  this.value = '';// 复位：下拉是「填入动作」不是「绑定关系」
+});
+document.getElementById('btnSaveAsTpl')?.addEventListener('click', () => {
+  const body = (document.getElementById('mPersona').value || '').trim();
+  if (!body) { toast('人设内容为空，先写点东西再存为模板', false); return; }
+  openTplModal(null);
+  document.getElementById('tplBody').value = body;
+});
+// N3：诊断包导出 —— logs + DB 一致性快照 + 脱敏配置，用于「出问题贴日志」场景。
+// 超时给 60s（默认 15s 不够：DB 备份 + 压缩 + autogen 能力探测都要时间）。
+async function exportDiagnostics() {
+  const btn = document.getElementById('btnDiagExport');
+  const original = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '打包中…';
+  try {
+    const res = await apiFetch('/api/admin/diagnostics/export', {}, 60000);
+    if (!res.ok) {
+      let detail = `HTTP ${res.status}`;
+      try { detail = (await res.json()).detail || detail; } catch (e) { /* 非 JSON 错误体 */ }
+      throw new Error(detail);
+    }
+    const blob = await res.blob();
+ // 中文文件名走 RFC 5987（Content-Disposition: filename*=UTF-8''…）
+    const cd = res.headers.get('Content-Disposition') || '';
+    const m = /filename\*=UTF-8''([^;]+)/i.exec(cd);
+    const filename = m ? decodeURIComponent(m[1]) : '诊断包.zip';
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast(`已导出 ${filename}（密钥已脱敏，可直接发我）`);
+  } catch (e) {
+    toast('诊断包导出失败: ' + e.message, false);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = original;
+  }
+}
+
+document.getElementById('btnDiagExport')?.addEventListener('click', exportDiagnostics);
+document.getElementById('btnCheckApis')?.addEventListener('click', checkApis);
+document.getElementById('btnSaveModeratorPrompt')?.addEventListener('click', saveModeratorPrompt);
+document.getElementById('btnRestoreModeratorPrompt')?.addEventListener('click', restoreModeratorPrompt);
+document.getElementById('btnSaveDispatchAgentPrompt')?.addEventListener('click', saveDispatchAgentPrompt);
+document.getElementById('btnRestoreDispatchAgentPrompt')?.addEventListener('click', restoreDispatchAgentPrompt);
+document.getElementById('btnAddModel')?.addEventListener('click', () => openModelModal());
+document.getElementById('btnRecheckAlerts')?.addEventListener('click', recheckAlerts);
+document.getElementById('btnCancelReassign')?.addEventListener('click', closeTopModal);
+document.getElementById('btnConfirmReassign')?.addEventListener('click', confirmDetailReassign);
+document.getElementById('btnSave')?.addEventListener('click', saveModel);
+document.getElementById('btnCancelModel')?.addEventListener('click', closeModal);
+// 拉取可用模型 + 下拉选择回填「模型名」
+document.getElementById('btnFetchModels')?.addEventListener('click', fetchAvailableModels);
+document.getElementById('mModelPick')?.addEventListener('change', function() {
+  if (this.value) document.getElementById('mModel').value = this.value;
+});
+document.getElementById('selSessionFilter')?.addEventListener('change', loadSelectionsLog);
+document.querySelectorAll('input[data-action="save-client-display"]').forEach(cb => {
+  cb.addEventListener('change', saveClientDisplay);
+});
+
+// Init
+// in-flight 守卫——15s 轮询期间慢请求的旧数据不得覆盖新数据
+let _refreshInFlight = false;
+async function refreshAll() {
+  if (_refreshInFlight) return;
+ // 改前「无令牌就直接 return 并亮 authBanner」——而服务端
+ // 未配置 ADMIN_TOKEN 时对回环是放行的（auth.py），本机全新安装后台因此整页
+ // 无数据（15s 轮询同样早退），页面文案（:159）却写「本机免令牌」。现在照常
+ // 发请求（有令牌仍由 apiFetch 带 X-Admin-Token），仅当服务端真的回 401 时
+ // 才由 apiFetch 亮横幅。
+  _refreshInFlight = true;
+  try {
+    await Promise.all([
+      loadModels(), loadSessions(), loadTokenSummary(), loadGlobalStrategy(),
+      loadSelectionsLog(), loadSafetyAlerts(), loadModeratorPrompt(), loadDispatchAgentPrompt(),
+      loadPersonaTemplates(),// N11
+      loadAnomalyLogs(),// N12
+      loadSkillsAdmin(),// Skill 管理
+    ]);
+    await loadClientDisplay();
+    await loadDashboard();
+  } finally {
+    _refreshInFlight = false;
+  }
+}
+
+// 客户端显示选项：加载后台配置到勾选框（更改即保存，见 saveClientDisplay）
+const CLIENT_DISPLAY_MAP = {
+  '当前消耗': 'dispCurrentCost', '协作策略': 'dispStrategy',
+  '参与模型': 'dispModels', '发言决策': 'dispSelections',
+  '告警': 'dispAlerts', '任务看板': 'dispTasks',
+  'Skill 上传': 'dispSkillUpload',
+  '待办生成': 'dispTodoExtract',
+  '视角差异分歧': 'dispAngleDiff',
+  '导出': 'dispExport',
+  '知识库入口': 'dispKbEntry', '知识库上下文': 'dispKbContext', '知识库导出': 'dispKbExport',
+};
+
+let _cdDirty = false;// 有保存失败的改动时，别让服务端旧值覆盖用户勾选
+async function loadClientDisplay() {
+  if (_cdDirty) return;
+  try {
+    const res = await apiFetch(`${API}/client-display`);
+    const data = await res.json();
+    const opts = data.options || {};
+    for (const [key, id] of Object.entries(CLIENT_DISPLAY_MAP)) {
+      const cb = document.getElementById(id);
+      if (cb) cb.checked = !!opts[key];
+    }
+  } catch (e) { /* 非关键配置，失败不影响后台其它功能 */ }
+}
+
+async function saveClientDisplay() {
+  const options = {};
+  for (const [key, id] of Object.entries(CLIENT_DISPLAY_MAP)) {
+    const cb = document.getElementById(id);
+    if (cb) options[key] = cb.checked;
+  }
+  try {
+    await apiFetch(`${API}/client-display`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ options }),
+    });
+    _cdDirty = false;
+    const _w = document.getElementById('cdSaveWarn');
+    if (_w) _w.style.display = 'none';
+    toast('客户端显示选项已保存 ');
+  } catch (e) {
+ // 不再立刻回读覆盖用户勾选——保留选择 + 常驻「重试」提示
+ // 轮询回读也会被 _cdDirty 挡住，直到保存成功（原行为：勾了又自己弹回去）
+    _cdDirty = true;
+    const _w = document.getElementById('cdSaveWarn');
+    if (_w) _w.style.display = '';
+    toast('保存失败: ' + e.message, false);
+  }
+}
+document.getElementById('cdRetryBtn')?.addEventListener('click', saveClientDisplay);
+
+refreshAll();
+
+// 按 /api/features 隐藏被裁剪的后台卡片（副本侧）；母平台（__all__）不动任何卡片。
+// 拉取失败保持原样（不误隐藏卡片）。
+(async () => {
+  try {
+    const r = await fetch('/api/features');
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const d = await r.json();
+    if (d.features !== '__all__') {
+      const set = new Set(d.features || []);
+      document.querySelectorAll('[data-feat]').forEach(el => {
+        if (!set.has(el.dataset.feat)) el.style.display = 'none';
+      });
+    }
+  } catch (e) {
+ // 拉取失败：保持原样
+  }
+})();
+
+
+// 自动刷新每 15s；页面切到后台时暂停以节省资源
+function _adminTick() {
+  refreshAll();
+}
+let _adminRefreshTimer = setInterval(_adminTick, 15000);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    clearInterval(_adminRefreshTimer);
+  } else {
+    _adminTick();
+    _adminRefreshTimer = setInterval(_adminTick, 15000);
+  }
+});
+// F-005 fix: sync aria-expanded for nav toggle
+(function() {
+  const more = document.getElementById('moreToggleAdmin');
+  if (more) {
+    more.addEventListener('change', () => {
+      more.setAttribute('aria-expanded', String(more.checked));
+    });
+  }
+})();
+</script>
+<!-- 后台长页 sticky 分区导航（原 B1/K-01 的 .section-nav 生成脚本）已按整体移除
+     它只做 UI 锚点生成，不参与数据、鉴权或任何接口调用。 -->
+<footer style="text-align:center;padding:8px 0 14px">
+  <a class="copyright" href="https://weidai.me" target="_blank" rel="noopener">© 2026 weidai.me</a>
+</footer>
+</body>
+</html>
